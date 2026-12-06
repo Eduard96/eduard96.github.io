@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Здесь и сейчас</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%2314110f'/%3E%3Ccircle cx='16' cy='16' r='9.5' fill='none' stroke='%23f2ebe1' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%23ff4d3d'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* VOICE: тихий, живой, ночной город; ничего лишнего, только момент.
+   IDEA: видоискатель камеры — таймкод, красная точка REC, рамка кадра.
+   PICTURE: лента живых кадров, которые «остывают» со временем; камера на весь экран.
+   COLOUR and TYPE: тёплый графит + бумага, один акцент — красный огонёк записи; Golos Text + JetBrains Mono для времени.
+   LAYOUT: одна колонка телефона, липкая шапка с часами, нижняя панель с кнопкой записи. */
+:root{color-scheme:light dark;--bg:light-dark(#f4efe7,#14110f);--card:light-dark(#fffcf7,#1d1916);--ink:light-dark(#1b1714,#f2ebe1);--mute:light-dark(#6e6459,#a3978a);--line:light-dark(#e2d9cb,#2f2924);--chip:light-dark(#ece4d7,#28231f);--rec:#ff4d3d;--ok:light-dark(#2f8a57,#63c08a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.mono{font-family:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--rec);outline-offset:2px}
+[hidden]{display:none!important}
+@keyframes breathe{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.55}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{max-width:540px;margin:0 auto;min-height:100vh;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:28px;height:28px;flex:none}
+.brand b{font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.now{margin-left:auto;text-align:right;line-height:1.15}
+.now .clock{font-size:20px;font-weight:700}
+.now .where{font-size:12px;color:var(--mute);max-width:52vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--rec);animation:breathe 4s ease-in-out infinite;vertical-align:middle}
+</style>
+<div class="app">
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="var(--ink)"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="var(--bg)" stroke-width="2"/><circle cx="16" cy="16" r="4.5" fill="#ff4d3d"/></svg>
+    <b>Здесь и сейчас</b>
+    <div class="now"><div class="clock mono" id="clock">--:--:--</div><div class="where" id="where"><span class="dot"></span> определяю место…</div></div>
+  </div>
+</header>
+
+<style>
+.view{padding:14px 16px 0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--chip);border-radius:14px;padding:4px;gap:4px}
+.seg button{border:0;background:none;border-radius:10px;padding:10px 6px;min-height:44px;font-weight:500;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.seg .cnt{font-size:12px;opacity:.7;margin-left:4px}
+.chips{display:flex;gap:8px;margin:12px 0 4px;overflow-x:auto;scrollbar-width:none}
+.chips button{flex:none;border:1px solid var(--line);background:none;border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;color:var(--mute)}
+.chips button[aria-pressed=true]{border-color:var(--ink);color:var(--ink)}
+.mood{display:flex;align-items:center;gap:10px;margin:12px 0;padding:12px 14px;border-radius:14px;background:var(--chip);font-size:14px}
+.mood .sw{width:28px;height:28px;border-radius:50%;flex:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--m) 30%,transparent);background:var(--m)}
+.note{font-size:13px;color:var(--mute);margin:6px 2px 12px}
+.feed{display:grid;gap:16px}
+.empty{padding:40px 16px;text-align:center;color:var(--mute)}
+</style>
+<main>
+<section class="view" id="v-feed">
+  <div class="seg" role="group" aria-label="Слой времени">
+    <button data-layer="now" aria-pressed="true"><span class="dot" style="width:7px;height:7px"></span> Сейчас<span class="cnt" id="c-now"></span></button>
+    <button data-layer="today" aria-pressed="false">Сегодня<span class="cnt" id="c-today"></span></button>
+    <button data-layer="archive" aria-pressed="false">Архив<span class="cnt" id="c-archive"></span></button>
+  </div>
+  <div class="chips" role="group" aria-label="Фильтр">
+    <button data-f="near" aria-pressed="true">Рядом · 2 км</button>
+    <button data-f="city" aria-pressed="false">Мой город</button>
+    <button data-f="world" aria-pressed="false">Весь мир</button>
+  </div>
+  <div class="mood" id="mood" hidden></div>
+  <p class="note">Моменты с пометкой «пример» показывают, как выглядит живая лента. Снятое вами появляется сверху.</p>
+  <div class="feed" id="feed"></div>
+</section>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;position:relative;--heat:1;filter:saturate(calc(.45 + .55*var(--heat)))}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--f);z-index:2}
+.media{position:relative;aspect-ratio:3/4;background:#000;overflow:hidden}
+.multi{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.multi>.shot{flex:0 0 100%;scroll-snap-align:start;position:relative}
+.media img,.media video{width:100%;height:100%;object-fit:cover;display:block}
+.shot{height:100%}
+.wm{position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:6px;background:rgba(10,8,7,.55);color:#f2ebe1;border-radius:10px;padding:5px 9px;font-size:12px;backdrop-filter:blur(4px)}
+.wm i{width:8px;height:8px;border-radius:50%;background:var(--rec)}
+.tag{position:absolute;top:12px;right:12px;background:rgba(10,8,7,.55);color:#f2ebe1;border-radius:8px;padding:3px 8px;font-size:12px}
+.tag.live{left:14px;right:auto;display:flex;gap:6px;align-items:center}
+.pager{position:absolute;bottom:14px;right:12px;display:flex;gap:5px}
+.pager i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.45)}.pager i.on{background:#fff}
+.who{position:absolute;top:12px;left:14px;background:rgba(10,8,7,.55);color:#f2ebe1;border-radius:8px;padding:3px 8px;font-size:12px}
+.meta{padding:12px 16px 14px 20px}
+.r1{display:flex;align-items:baseline;gap:10px}
+.r1 b{font-size:17px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r1 .dist{font-size:14px;color:var(--mute);white-space:nowrap}
+.r2{font-size:13px;color:var(--mute);margin-top:2px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.r2 .wit{color:var(--ink);font-weight:500}
+.trust{white-space:nowrap}
+.word{margin:8px 0 0;font-size:15px}
+.feels{display:flex;gap:4px;margin-top:8px;align-items:center;font-size:12px;color:var(--mute)}
+.feels i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.acts button{border:1px solid var(--line);background:none;border-radius:12px;min-height:44px;font-size:14px;padding:6px}
+.acts button:disabled{opacity:.4;cursor:default}
+.acts button.hot{border-color:var(--rec);color:var(--rec);font-weight:500}
+.pal{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pal button{width:40px;height:40px;border-radius:50%;border:3px solid transparent;background:var(--c)}
+.pal button[aria-pressed=true]{border-color:var(--ink)}
+.sample{font-size:11px;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:0 5px}
+</style>
+</section>
+
+<style>
+#v-pulse .fig{position:relative;aspect-ratio:1/1;border-radius:20px;overflow:hidden;background:var(--card);border:1px solid var(--line)}
+#v-pulse canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px 10px;margin:14px 0;font-size:13px}
+.legend span{display:flex;gap:6px;align-items:center}.legend i{width:12px;height:12px;border-radius:50%;flex:none}
+h2{font-size:24px;line-height:1.1;margin:6px 0 4px;text-wrap:balance}
+.lead{color:var(--mute);margin:0 0 14px;font-size:15px}
+.cell-list{display:grid;gap:8px;margin-top:10px}
+.mini{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;border-left:5px solid var(--f);text-align:left;width:100%}
+.mini img,.mini video{width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none;background:#000}
+.mini div{font-size:14px;line-height:1.3}.mini small{color:var(--mute)}
+</style>
+<section class="view" id="v-pulse" hidden>
+  <h2 id="pulse-title">Пульс места</h2>
+  <p class="lead">Цвет каждой ячейки смешан из чувств авторов и зрителей за последний час. Чем ярче, тем больше моментов.</p>
+  <div class="fig"><canvas id="pulse"></canvas></div>
+  <div class="legend" id="legend"></div>
+  <div class="cell-list" id="cell-list"></div>
+</section>
+
+<style>
+.box{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px}
+.box h3{margin:0 0 6px;font-size:17px}
+.file{display:flex;align-items:center;justify-content:center;border:2px dashed var(--line);border-radius:16px;min-height:120px;padding:16px;text-align:center;color:var(--mute);cursor:pointer}
+.row{display:flex;gap:8px}
+.row input{flex:1;font:16px "JetBrains Mono",monospace;text-transform:uppercase;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 12px;min-height:44px}
+.btn{border:0;background:var(--ink);color:var(--bg);border-radius:12px;min-height:44px;padding:10px 16px;font-weight:500}
+.btn.rec{background:var(--rec);color:#fff}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--ink)}
+.res{margin-top:12px;font-size:15px}
+.res.ok{color:var(--ok)}.res.bad{color:var(--rec)}
+</style>
+<section class="view" id="v-verify" hidden>
+  <h2>Проверка</h2>
+  <p class="lead">Скачали видео или фото из соцсети? Проверьте, совпадает ли оно с подписанным оригиналом.</p>
+  <div class="box">
+    <h3>По коду из знака</h3>
+    <div class="row"><input id="code-in" maxlength="6" placeholder="AB3K7Q" aria-label="Код момента"><button class="btn" id="code-go">Открыть</button></div>
+    <div class="res" id="code-res"></div>
+  </div>
+  <div class="box">
+    <h3>Проверить свой файл</h3>
+    <label class="file" for="vfile">Выберите фото или видео — файл проверяется на этом устройстве и в ленту не попадает</label>
+    <input type="file" id="vfile" accept="image/*,video/*" hidden>
+    <div class="res" id="file-res"></div>
+  </div>
+  <div class="box">
+    <h3>Ваш ключ подписи</h3>
+    <p class="note" style="margin:0">Ключ создан в этом браузере и не покидает его. Отпечаток: <span class="mono" id="fp">…</span></p>
+  </div>
+</section>
+</main>
+
+<style>
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
+.nav .in{max-width:540px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr auto 1fr 1fr;align-items:center}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--mute);text-decoration:none;font-size:12px;min-height:48px;justify-content:center}
+.nav a[aria-current=page]{color:var(--ink);font-weight:500}
+.nav svg{width:22px;height:22px}
+.shoot{width:68px;height:68px;border-radius:50%;border:4px solid var(--ink);background:var(--bg);display:grid;place-items:center;margin:-22px 10px 0;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.shoot i{width:44px;height:44px;border-radius:50%;background:var(--rec)}
+</style>
+<nav class="nav" aria-label="Разделы">
+  <div class="in">
+    <a href="#feed" data-v="feed" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></svg>Лента</a>
+    <a href="#pulse" data-v="pulse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>Пульс</a>
+    <button class="shoot" id="shoot" aria-label="Снять момент"><i></i></button>
+    <a href="#verify" data-v="verify"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Проверка</a>
+    <a href="#feed" id="me-link" data-v="mine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="9" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Мои</a>
+  </div>
+</nav>
+</div>
+
+<style>
+.cam{position:fixed;inset:0;z-index:60;background:#000;color:#f2ebe1;display:flex;flex-direction:column}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frame{position:absolute;inset:calc(70px + env(safe-area-inset-top)) 18px calc(170px + env(safe-area-inset-bottom));pointer-events:none}
+.frame i{position:absolute;width:26px;height:26px;border:2px solid rgba(255,255,255,.8)}
+.frame i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}.frame i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+.frame i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}.frame i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+.hud{position:relative;z-index:2;padding:calc(12px + env(safe-area-inset-top)) 18px 0;display:flex;align-items:flex-start;gap:12px;background:linear-gradient(rgba(0,0,0,.55),transparent)}
+.hud .t{font-size:30px;font-weight:700;line-height:1}
+.hud .p{font-size:13px;opacity:.85;margin-top:4px}
+.hud .x{margin-left:auto;width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:22px}
+.sens{position:absolute;z-index:2;left:18px;bottom:calc(178px + env(safe-area-inset-bottom));font-size:11px;line-height:1.5;opacity:.85;background:rgba(0,0,0,.4);border-radius:8px;padding:6px 8px}
+.sim{position:absolute;z-index:3;top:calc(86px + env(safe-area-inset-top));left:18px;right:18px;background:rgba(255,77,61,.92);color:#fff;border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.35}
+.pre{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:rgba(0,0,0,.55);text-align:center}
+.pre .big{width:26px;height:26px;border-radius:50%;background:var(--rec);margin:0 auto 22px;animation:breathe 3s ease-in-out infinite;box-shadow:0 0 0 12px rgba(255,77,61,.18)}
+.pre p{font-size:28px;font-weight:700;margin:0;line-height:1.2}
+.ctrl{position:absolute;z-index:2;left:0;right:0;bottom:0;padding:16px 18px calc(22px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.modes{display:flex;justify-content:center;gap:6px;margin-bottom:14px}
+.modes button{border:0;background:rgba(0,0,0,.4);color:#f2ebe1;border-radius:999px;padding:8px 16px;min-height:40px;font-size:14px;opacity:.75}
+.modes button[aria-pressed=true]{background:#f2ebe1;color:#14110f;opacity:1}
+.sh{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.sh .lim{font-size:13px;opacity:.8}
+.trig{width:82px;height:82px;border-radius:50%;border:0;background:conic-gradient(var(--rec) var(--p,0%),rgba(255,255,255,.85) 0);display:grid;place-items:center}
+.trig i{width:66px;height:66px;border-radius:50%;background:#fff;transition:all .2s}
+.trig.v i{background:var(--rec)}
+.trig.on i{width:30px;height:30px;border-radius:8px}
+.trig:disabled{opacity:.4}
+.recd{text-align:right;font-size:16px;font-weight:700}
+.signing{position:absolute;z-index:5;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.6);font-size:18px}
+</style>
+<section class="cam" id="cam" hidden aria-label="Камера">
+  <video id="vf" playsinline muted autoplay></video>
+  <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="hud">
+    <div><div class="t mono" id="cam-t">--:--:--</div><div class="p" id="cam-p">место…</div></div>
+    <button class="x" id="cam-x" aria-label="Закрыть камеру">×</button>
+  </div>
+  <div class="sim" id="cam-sim" hidden>Симуляция камеры: в этом окне браузер закрывает доступ к камере, геолокации и датчикам. Сцена рисуется программой, поэтому доверие такого момента ограничено 20. На своём сайте страница снимает настоящей камерой.</div>
+  <div class="sens mono" id="cam-sens"></div>
+  <div class="ctrl">
+    <div class="modes" role="group" aria-label="Режим"><button data-m="photo" aria-pressed="true">Фото</button><button data-m="video" aria-pressed="false">Видео</button></div>
+    <div class="sh"><div class="lim" id="cam-lim">без фильтров · без монтажа</div><button class="trig" id="trig" aria-label="Снять" disabled><i></i></button><div class="recd mono" id="recd"></div></div>
+  </div>
+  <div class="pre" id="pre"><div><div class="big"></div><p>Вы здесь.<br>Сейчас.</p></div></div>
+  <div class="signing" id="signing" hidden>Подписываю момент…</div>
+</section>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+.sheet .body{background:var(--bg);width:100%;max-width:540px;max-height:94vh;overflow:auto;border-radius:24px 24px 0 0;padding:10px 16px calc(24px + env(safe-area-inset-bottom));position:relative}
+.grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 10px}
+.close{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:50%;border:0;background:var(--chip);font-size:22px;z-index:3}
+.big-media{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:3/4}
+.big-media img,.big-media video{width:100%;height:100%;object-fit:cover;display:block}
+.code{font-size:30px;font-weight:700;letter-spacing:.08em}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0;font-size:14px}
+dl.kv dt{color:var(--mute)}dl.kv dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.bars{display:grid;gap:6px;margin:8px 0 4px}
+.bar{display:grid;grid-template-columns:1fr 44px;gap:10px;align-items:center;font-size:13px}
+.bar .tr{height:6px;border-radius:3px;background:var(--chip);grid-column:1/-1;overflow:hidden}
+.bar .tr i{display:block;height:100%;background:var(--ok)}
+.bar.neg .tr i{background:var(--rec)}
+.score{display:flex;align-items:baseline;gap:8px}.score b{font-size:40px;line-height:1}
+.stack2{display:grid;gap:10px;margin-top:14px}
+.trim{display:grid;gap:4px;margin:12px 0;font-size:14px}
+.trim input{width:100%}
+.word-in{width:100%;font:16px inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px;min-height:44px}
+.prompt{background:var(--card);border:1px solid var(--rec);border-radius:16px;padding:14px;margin:12px 0}
+.angles{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.angles>button{flex:0 0 72%;scroll-snap-align:start;border:0;padding:0;background:none;text-align:left}
+.angles img,.angles video{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;display:block;background:#000}
+.angles small{display:block;color:var(--mute);margin-top:4px}
+.map{position:relative;aspect-ratio:16/10;border-radius:14px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 16px;z-index:80;font-size:14px;max-width:90vw}
+</style>
+<div class="sheet" id="sheet" hidden><div class="body" id="sheet-body" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" hidden></div>
+<canvas id="simc" width="720" height="1280" hidden></canvas>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FEEL=[{k:'joy',n:'Радость',a:'радостно',c:'#e8a33d'},{k:'calm',n:'Спокойствие',a:'спокойно',c:'#6fae7d'},{k:'awe',n:'Восторг',a:'восторженно',c:'#ef6f5e'},{k:'tender',n:'Нежность',a:'нежно',c:'#e3a1b5'},{k:'wonder',n:'Удивление',a:'удивительно',c:'#3fb6b0'},{k:'sad',n:'Грусть',a:'грустно',c:'#5c79b8'},{k:'anx',n:'Тревога',a:'тревожно',c:'#b58a3c'},{k:'power',n:'Сила',a:'сильно',c:'#7a5bb5'}];
+const F=k=>FEEL.find(f=>f.k===k)||FEEL[0];
+const DEF={lat:40.1777,lng:44.5126};
+const S={moments:[],layer:'now',filter:'near',view:'feed',mine:false,me:{lat:DEF.lat,lng:DEF.lng,acc:null,real:false},key:null,fp:'',sampleKey:null,reacts:{},sens:{g:[0,0,0],a:[0,0,0],h:null,db:-60,motion:false}};
+const ALPH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const mkCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>ALPH[b%ALPH.length]).join('');
+const enc=s=>new TextEncoder().encode(s);
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const sha=async buf=>hex(await crypto.subtle.digest('SHA-256',buf));
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const R=6371000,rad=x=>x*Math.PI/180;
+function dist(a,b){const dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng);const h=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function off(base,dx,dy){return{lat:base.lat+dy/111320,lng:base.lng+dx/(111320*Math.cos(rad(base.lat)))}}
+function local(base,p){return{x:(p.lng-base.lng)*111320*Math.cos(rad(base.lat)),y:(p.lat-base.lat)*111320}}
+const fmtD=d=>d<1000?`${Math.max(10,Math.round(d/10)*10)} м`:d<100000?`${(d/1000).toFixed(1).replace('.',',')} км`:`${Math.round(d/1000)} км`;
+const plural=(n,w)=>w[(n%10==1&&n%100!=11)?0:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?1:2];
+const pad=n=>String(n).padStart(2,'0');
+const hms=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const dt=t=>{const d=new Date(t);return `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+function ago(t){const s=Math.max(0,Math.round((Date.now()-t)/1000));if(s<10)return'только что';if(s<60)return`${s} сек назад`;const m=Math.floor(s/60);if(m<60)return`${m} мин назад`;const h=Math.floor(m/60);if(h<24)return`${h} ч назад`;const d=new Date(t);return`${pad(d.getDate())}.${pad(d.getMonth()+1)} в ${pad(d.getHours())}:${pad(d.getMinutes())}`}
+function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,2600)}
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ---------- storage ---------- */
+let dbp=null;
+function idb(){if(dbp)return dbp;dbp=new Promise(res=>{try{const r=indexedDB.open('zdes-sejchas',1);r.onupgradeneeded=()=>{r.result.createObjectStore('m',{keyPath:'code'});r.result.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});return dbp}
+async function put(store,val,key){const d=await idb();if(!d)return;try{const tx=d.transaction(store,'readwrite');key===undefined?tx.objectStore(store).put(val):tx.objectStore(store).put(val,key)}catch(e){}}
+async function getAll(store){const d=await idb();if(!d)return[];return new Promise(res=>{try{const q=d.transaction(store).objectStore(store).getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])}catch(e){res([])}})}
+async function get(store,key){const d=await idb();if(!d)return null;return new Promise(res=>{try{const q=d.transaction(store).objectStore(store).get(key);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
+
+/* ---------- keys ---------- */
+async function keys(){
+  let kp=await get('kv','keypair');
+  if(!kp){kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);put('kv',kp,'keypair')}
+  S.key=kp;S.fp=(await sha(await crypto.subtle.exportKey('spki',kp.publicKey))).slice(0,16).replace(/(.{4})/g,'$1 ').trim();
+  $('#fp').textContent=S.fp;
+  S.sampleKey=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+}
+const signWith=async(kp,str)=>b64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},kp.privateKey,enc(str)));
+const verifyWith=async(kp,str,sig)=>crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},kp.publicKey,unb64(sig),enc(str));
+
+/* ---------- scenes for sample moments ---------- */
+function scene(seed,o,cv){
+  const r=rng(seed),c=cv||document.createElement('canvas');c.width=o.w||720;c.height=o.h||960;const x=c.getContext('2d'),W=c.width,H=c.height;
+  const hr=o.hour,night=hr<6||hr>=20,dusk=!night&&(hr<8||hr>=18);
+  const g=x.createLinearGradient(0,0,0,H*.7);
+  if(night){g.addColorStop(0,'#0a1020');g.addColorStop(1,'#2a2c44')}else if(dusk){g.addColorStop(0,'#34284a');g.addColorStop(1,'#e48a58')}else{g.addColorStop(0,'#8fb6d6');g.addColorStop(1,'#e8dfcc')}
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.globalAlpha=.16;x.fillStyle=o.tint;x.fillRect(0,0,W,H);x.globalAlpha=1;
+  if(o.kind==='mountain'){x.fillStyle=night?'#2b2f45':'#b9b7c4';x.beginPath();x.moveTo(0,H*.45);x.lineTo(W*.35,H*.18);x.lineTo(W*.52,H*.3);x.lineTo(W*.7,H*.12);x.lineTo(W,H*.4);x.lineTo(W,H*.6);x.lineTo(0,H*.6);x.fill();x.fillStyle=night?'#cfd3e6':'#fff';x.beginPath();x.moveTo(W*.64,H*.18);x.lineTo(W*.7,H*.12);x.lineTo(W*.77,H*.19);x.fill()}
+  const hz=H*(.5+r()*.12);
+  for(let l=0;l<2;l++){let px=-20;while(px<W){const bw=40+r()*110,bh=(l?120:60)+r()*(l?260:200);const shade=night?(l?'#12131c':'#1e2030'):dusk?(l?'#2a1f2b':'#4a3540'):(l?'#7d7466':'#a59a88');x.fillStyle=shade;x.fillRect(px,hz-bh,bw,bh+H);
+    if(night||dusk){x.fillStyle='rgba(255,210,130,.75)';for(let wy=hz-bh+12;wy<hz-8;wy+=18)for(let wx=px+8;wx<px+bw-8;wx+=16)if(r()<.35)x.fillRect(wx,wy,6,8)}
+    px+=bw+(l?4:10)}}
+  x.fillStyle=night?'#0d0c10':dusk?'#241a1e':'#6b6255';x.fillRect(0,hz,W,H-hz);
+  if(o.kind==='water'){const wg=x.createLinearGradient(0,hz,0,H);wg.addColorStop(0,night?'#1d2a44':'#7aa0b8');wg.addColorStop(1,night?'#070a12':'#3e5a6a');x.fillStyle=wg;x.fillRect(0,hz+20,W,H);x.strokeStyle='rgba(255,255,255,.18)';for(let i=0;i<40;i++){const yy=hz+30+r()*(H-hz);x.beginPath();x.moveTo(r()*W,yy);x.lineTo(r()*W,yy);x.stroke()}}
+  if(o.kind==='market'){const cols=['#c4473a','#e8a33d','#3f7f8f','#f2ebe1'];for(let i=0;i<6;i++){const ax=i*W/6,ay=hz+30+r()*40;for(let s=0;s<6;s++){x.fillStyle=cols[(i+s)%4];x.fillRect(ax+s*W/36,ay,W/36,50)}x.fillStyle='rgba(0,0,0,.35)';x.fillRect(ax,ay+50,W/6-6,90)}}
+  if(o.kind==='crowd'){const sx=W*(.3+r()*.4);for(let b=0;b<5;b++){const bg=x.createRadialGradient(sx,hz-120,10,sx+(r()-.5)*600,H,500);bg.addColorStop(0,'rgba(255,240,200,.55)');bg.addColorStop(1,'rgba(255,240,200,0)');x.fillStyle=bg;x.beginPath();x.moveTo(sx-10,hz-130);x.lineTo(sx-200+r()*400-160,H);x.lineTo(sx-200+r()*400+160,H);x.fill()}
+    x.fillStyle='#09080a';for(let i=0;i<110;i++){const row=r(),cx=r()*W,cy=H*.78+row*H*.22,s=7+row*14;x.beginPath();x.arc(cx,cy,s*.55,0,7);x.fill();x.beginPath();x.ellipse(cx,cy+s*1.4,s,s*1.1,0,0,7);x.fill();if(r()<.12){x.fillStyle='rgba(255,255,255,.9)';x.fillRect(cx+s*.4,cy-s*1.6,6,10);x.fillStyle='#09080a'}}}
+  if(o.kind==='street'){x.strokeStyle=night?'rgba(255,200,120,.5)':'rgba(255,255,255,.5)';x.lineWidth=4;x.setLineDash([30,30]);x.beginPath();x.moveTo(W/2,hz+10);x.lineTo(W/2,H);x.stroke();x.setLineDash([]);
+    if(night)for(let i=0;i<14;i++){x.fillStyle=i%2?'rgba(255,60,50,.8)':'rgba(255,240,200,.85)';x.beginPath();x.arc(W*.2+r()*W*.6,hz+20+r()*H*.3,3+r()*5,0,7);x.fill()}}
+  if(o.fog){const fg=x.createLinearGradient(0,hz-200,0,H);fg.addColorStop(0,'rgba(220,225,235,0)');fg.addColorStop(.4,'rgba(220,225,235,.55)');fg.addColorStop(1,'rgba(220,225,235,.2)');x.fillStyle=fg;x.fillRect(0,0,W,H)}
+  const id=x.getImageData(0,0,W,H),d=id.data;for(let i=0;i<d.length;i+=4){const n=(r()-.5)*18;d[i]+=n;d[i+1]+=n;d[i+2]+=n}x.putImageData(id,0,0);
+  return c;
+}
+
+/* ---------- sample data ---------- */
+const PLACES=[{n:'Площадь Республики',dx:40,dy:30},{n:'Северный проспект',dx:-120,dy:480},{n:'Вернисаж',dx:260,dy:-120},{n:'Каскад',dx:300,dy:1400},{n:'Лебединое озеро у Оперы',dx:-150,dy:1000},{n:'Рынок ГУМ',dx:-900,dy:-600},{n:'Мост Победы',dx:-1400,dy:800},{n:'Парк Победы',dx:1300,dy:2300},{n:'Гюмри, площадь Вардананц',dx:-60000,dy:70000},{n:'Тбилиси, Старый город',dx:-60000,dy:170000}];
+const GEN=['Площадь рядом','Улица неподалёку','Галерея под открытым небом','Лестница на холм','Озеро в парке','Городской рынок','Мост через реку','Большой парк','Соседний город','Другая страна'];
+const AUTH=['ани_к','davit.m','lusine','арам','narek','mari','gor','sona','тигран','elen','hayk','ани'];
+const SAMPLES=[
+ {p:0,ago:2,feel:'awe',word:'поют все, даже полицейские',kind:'crowd',ev:'E1',h:20,dx:-30,dy:-40,dev:'телефон'},
+ {p:0,ago:4,feel:'joy',word:'',kind:'crowd',ev:'E1',h:340,dx:70,dy:-30,dev:'очки'},
+ {p:0,ago:6,feel:'power',word:'звук до костей',kind:'crowd',ev:'E1',h:80,dx:-60,dy:20,dev:'телефон'},
+ {p:1,ago:12,feel:'calm',word:'утро без машин',kind:'street'},
+ {p:2,ago:35,feel:'wonder',word:'старые плёночные камеры',kind:'market'},
+ {p:3,ago:48,feel:'tender',word:'',kind:'mountain',ev:'E2',h:10,dev:'камера'},
+ {p:3,ago:52,feel:'tender',word:'Арарат вышел из облаков',kind:'mountain',ev:'E2',h:15,dx:40,dy:-20,dev:'телефон'},
+ {p:9,ago:20,feel:'joy',word:'',kind:'street'},
+ {p:8,ago:40,feel:'calm',word:'',kind:'street'},
+ {p:4,ago:140,feel:'sad',word:'туман над водой',kind:'water',fog:true},
+ {p:5,ago:300,feel:'joy',word:'гранаты по 600',kind:'market'},
+ {p:6,ago:560,feel:'anx',word:'сирены, перекрыли мост',kind:'street'},
+ {p:7,ago:1500,feel:'power',word:'',kind:'mountain'},
+ {p:2,ago:4300,feel:'calm',word:'',kind:'market'}];
+
+async function buildSamples(){
+  const base=S.me,isDef=!S.me.real;S.moments=S.moments.filter(m=>!m.sample);
+  const out=[];
+  for(let i=0;i<SAMPLES.length;i++){
+    const s=SAMPLES[i],pl=PLACES[s.p],t=Date.now()-s.ago*60000-Math.round(Math.random()*40000);
+    const pos=off(base,pl.dx+(s.dx||0),pl.dy+(s.dy||0));
+    const cv=scene(1000+i*37,{kind:s.kind,hour:new Date(t).getHours(),tint:F(s.feel).c,fog:s.fog});
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.82));const url=URL.createObjectURL(blob);
+    const code=mkCode(),h=await sha(await blob.arrayBuffer());
+    const man=JSON.stringify({code,type:'photo',t_start:t,t_end:t,lat:+pos.lat.toFixed(5),lng:+pos.lng.toFixed(5),acc:8,sha256:h,chain_root:h,device:s.dev||'телефон'});
+    const reacts={};FEEL.forEach((f,j)=>{const n=Math.floor(rng(i*9+j)()*(f.k===s.feel?(s.ev==='E1'?40:14):4));if(n)reacts[f.k]=n});
+    out.push({code,sample:true,author:AUTH[i%AUTH.length],type:'photo',src:url,blob,t,lat:pos.lat,lng:pos.lng,acc:8,place:isDef?pl.n:GEN[s.p],feel:s.feel,word:s.word,event:s.ev||null,heading:s.h??null,sha:h,ahash:aHash(cv),chain:1,manifest:man,sig:await signWith(S.sampleKey,man),trust:s.ev?72+((i*7)%15):55+((i*11)%20),device:s.dev||'телефон',reacts});
+  }
+  S.moments.push(...out);
+}
+function aHash(src){const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');x.drawImage(src,0,0,8,8);const d=x.getImageData(0,0,8,8).data,g=[];for(let i=0;i<64;i++)g.push(d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11);const m=g.reduce((a,b)=>a+b)/64;return g.map(v=>v>m?1:0).join('')}
+const hamming=(a,b)=>{let n=0;for(let i=0;i<64;i++)if(a[i]!==b[i])n++;return n};
+
+/* ---------- groups / events ---------- */
+function groups(list){const ev={},out=[];for(const m of list){if(m.event){(ev[m.event]=ev[m.event]||[]).push(m)}else out.push({single:m,ms:[m],t:m.t})}
+  for(const id in ev){const ms=ev[id].sort((a,b)=>b.t-a.t);out.push({event:id,ms,t:ms[0].t})}return out}
+function eventOf(id){const ms=S.moments.filter(m=>m.event===id).sort((a,b)=>a.t-b.t);if(!ms.length)return null;const lat=ms.reduce((s,m)=>s+m.lat,0)/ms.length,lng=ms.reduce((s,m)=>s+m.lng,0)/ms.length;const wit=new Set(ms.map(m=>m.author)).size;return{id,ms,lat,lng,wit,first:ms[0].t,last:ms.at(-1).t,place:ms[0].place}}
+function layerOf(t){const age=(Date.now()-t)/60000;if(age<60)return'now';const sod=new Date();sod.setHours(0,0,0,0);return t>=sod.getTime()?'today':'archive'}
+function inFilter(m){const d=dist(S.me,m);return S.filter==='near'?d<=2000:S.filter==='city'?d<=20000:true}
+function score(g){const m=g.ms[0],age=(Date.now()-g.t)/60000,d=dist(S.me,m)/1000,w=g.event?eventOf(g.event).wit:1;return Math.exp(-age/20)/(1+d/2)*(1+.5*Math.log(1+w))}
+
+/* ---------- feed ---------- */
+function canJoin(e){return e&&(Date.now()-e.last)<3600000&&dist(S.me,e)<150}
+function feelDots(m){const r={...m.reacts};const mine=S.reacts[m.code];if(mine)r[mine]=(r[mine]||0)+1;const tot=Object.values(r).reduce((a,b)=>a+b,0);if(!tot)return'';const top=Object.entries(r).sort((a,b)=>b[1]-a[1]).slice(0,4);return`<div class="feels">${top.map(([k])=>`<i style="background:${F(k).c}" title="${F(k).n}"></i>`).join('')}<span>${tot} ${plural(tot,['чувствует','чувствуют','чувствуют'])}</span></div>`}
+function mediaEl(m,cls=''){return m.type==='video'?`<video class="${cls}" src="${m.src}" muted loop playsinline preload="metadata" data-trim="${m.trim?m.trim.join(','):''}"></video>`:`<img class="${cls}" src="${m.src}" alt="${esc(m.place)}" loading="lazy">`}
+function card(g){
+  const m=g.ms[0],e=g.event?eventOf(g.event):null,d=dist(S.me,m),heat=Math.exp(-(Date.now()-g.t)/3600000);
+  const media=e&&e.ms.length>1?`<div class="media" data-open="${m.code}"><div class="multi">${g.ms.map(x=>`<div class="shot">${mediaEl(x)}<span class="who">${esc(x.author)} · ${esc(x.device||'')}</span><span class="wm"><i></i><span class="mono">${x.code}</span></span></div>`).join('')}</div><div class="pager">${g.ms.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div></div>`
+    :`<div class="media" data-open="${m.code}">${mediaEl(m)}<span class="wm"><i></i><span class="mono">${m.code}</span></span><span class="tag">${m.type==='video'?'видео':'фото'}</span>${layerOf(m.t)==='now'?`<span class="tag live"><span class="dot" style="width:7px;height:7px"></span>сейчас</span>`:''}</div>`;
+  const wit=e?e.wit:1,join=canJoin(e);
+  return`<article class="card" style="--f:${F(m.feel).c};--heat:${heat.toFixed(2)}">${media}<div class="meta">
+   <div class="r1"><b>${esc(m.place)}</b><span class="dist">${fmtD(d)}</span></div>
+   <div class="r2"><time class="mono" data-t="${g.t}">${ago(g.t)}</time><span class="trust">доверие ${m.trust}</span>${wit>1?`<span class="wit">${wit} ${plural(wit,['свидетель','свидетеля','свидетелей'])}</span>`:`<span>${esc(m.author)}</span>`}${m.sample?'<span class="sample">пример</span>':''}</div>
+   ${m.word?`<p class="word">«${esc(m.word)}»</p>`:''}${feelDots(m)}
+   <div class="acts"><button data-feel="${m.code}">Чувствую</button><button data-join="${g.event||''}" ${join?'class="hot"':''} ${join?'':'disabled'} title="${e?(join?'Вы рядом — добавьте свой ракурс':'Кнопка загорается в радиусе 150 м в первый час'):'Одиночный момент'}">Я тоже здесь</button><button data-share="${m.code}">Поделиться</button></div>
+   <div class="pal" data-pal="${m.code}" hidden></div></div></article>`;
+}
+function renderFeed(){
+  const all=S.moments.filter(m=>S.mine?m.author==='вы':inFilter(m));
+  const cnt={now:0,today:0,archive:0};groups(all).forEach(g=>cnt[layerOf(g.t)]++);
+  for(const k in cnt)$('#c-'+k).textContent=cnt[k]||'';
+  let gs=groups(all).filter(g=>layerOf(g.t)===S.layer);
+  gs.sort(S.layer==='now'?(a,b)=>score(b)-score(a):(a,b)=>b.t-a.t);
+  $('#feed').innerHTML=gs.length?gs.map(card).join(''):`<div class="empty">${S.mine?'Вы пока ничего не сняли. Нажмите красную кнопку внизу.':S.layer==='now'?'За последний час здесь тихо. Снимите первый момент.':'Пусто в этом слое.'}</div>`;
+  playVisible();renderMood();
+}
+function renderMood(){const mix=pulseMix(S.moments.filter(m=>dist(S.me,m)<2000&&Date.now()-m.t<3600000));const el=$('#mood');if(!mix){el.hidden=true;return}el.hidden=false;el.style.setProperty('--m',mix.color);el.innerHTML=`<span class="sw"></span><span>Рядом сейчас <b>${mix.top.a}</b> · ${mix.n} ${plural(mix.n,['момент','момента','моментов'])} за час</span>`}
+let io=null;function playVisible(){io&&io.disconnect();io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){v.play().catch(()=>{})}else v.pause()}),{threshold:.5});$$('video').forEach(v=>{io.observe(v);bindTrim(v)})}
+function bindTrim(v){const t=v.dataset.trim;if(!t||v._tb)return;v._tb=1;const[a,b]=t.split(',').map(Number);v.addEventListener('loadedmetadata',()=>{v.currentTime=a});v.addEventListener('timeupdate',()=>{if(v.currentTime>b||v.currentTime<a-.2)v.currentTime=a})}
+setInterval(()=>{$$('time[data-t]').forEach(el=>el.textContent=ago(+el.dataset.t))},1000);
+
+/* ---------- feel / pulse ---------- */
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+function cssColor(v){probe.style.color=`var(${v})`;return getComputedStyle(probe).color}
+function hexToRgb(h){const n=parseInt(h.slice(1),16);return[n>>16,n>>8&255,n&255]}
+function pulseMix(ms){if(!ms.length)return null;const w={};for(const m of ms){w[m.feel]=(w[m.feel]||0)+2;const r={...m.reacts};if(S.reacts[m.code])r[S.reacts[m.code]]=(r[S.reacts[m.code]]||0)+1;for(const k in r)w[k]=(w[k]||0)+r[k]*.25}
+  let tot=0,c=[0,0,0];for(const k in w){const rgb=hexToRgb(F(k).c);c=c.map((v,i)=>v+rgb[i]*w[k]);tot+=w[k]}c=c.map(v=>Math.round(v/tot));const top=F(Object.entries(w).sort((a,b)=>b[1]-a[1])[0][0]);return{color:`rgb(${c})`,top,n:ms.length}}
+function renderPulse(){
+  const cv=$('#pulse'),W=cv.clientWidth,H=cv.clientHeight;if(!W)return;const dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);
+  const span=4000,k=W/span,rr=Math.max(18,W/16),hh=Math.sqrt(3)*rr;
+  const live=S.moments.filter(m=>Date.now()-m.t<3600000&&dist(S.me,m)<span);
+  const cells={};
+  for(const m of live){const p=local(S.me,m),px=W/2+p.x*k,py=H/2-p.y*k;const q=Math.round(px/(rr*1.5)),rq=Math.round((py-(q%2?hh/2:0))/hh);const key=q+','+rq;(cells[key]=cells[key]||{q,r:rq,ms:[]}).ms.push(m)}
+  const css={getPropertyValue:cssColor};x.fillStyle=css.getPropertyValue('--card');x.fillRect(0,0,W,H);
+  const hexPath=(cx,cy)=>{x.beginPath();for(let i=0;i<6;i++){const a=Math.PI/3*i;x.lineTo(cx+rr*Math.cos(a),cy+rr*Math.sin(a))}x.closePath()};
+  x.strokeStyle=css.getPropertyValue('--line');x.lineWidth=1;
+  for(let q=-1;q<W/(rr*1.5)+1;q++)for(let r=-1;r<H/hh+1;r++){const cx=q*rr*1.5,cy=r*hh+(q%2?hh/2:0);hexPath(cx,cy);x.stroke()}
+  S.cells=[];
+  for(const key in cells){const c=cells[key],cx=c.q*rr*1.5,cy=c.r*hh+(c.q%2?hh/2:0),mix=pulseMix(c.ms);const gl=x.createRadialGradient(cx,cy,2,cx,cy,rr*2.2);gl.addColorStop(0,mix.color);gl.addColorStop(1,'rgba(0,0,0,0)');x.globalAlpha=Math.min(.9,.35+c.ms.length*.12);x.fillStyle=gl;x.beginPath();x.arc(cx,cy,rr*2.2,0,7);x.fill();x.globalAlpha=1;hexPath(cx,cy);x.fillStyle=mix.color;x.globalAlpha=.85;x.fill();x.globalAlpha=1;x.fillStyle='#fff';x.font='600 13px Golos Text, sans-serif';x.textAlign='center';x.fillText(c.ms.length,cx,cy+4);S.cells.push({cx,cy,ms:c.ms,mix})}
+  x.fillStyle=css.getPropertyValue('--ink');x.beginPath();x.arc(W/2,H/2,7,0,7);x.fill();x.strokeStyle='#ff4d3d';x.lineWidth=3;x.beginPath();x.arc(W/2,H/2,12,0,7);x.stroke();
+  x.fillStyle=css.getPropertyValue('--mute');x.font='12px Golos Text, sans-serif';x.textAlign='left';x.fillText('вы здесь',W/2-22,H/2+30);x.fillText('1 км',12,H-14);x.fillRect(12,H-10,1000*k,2);
+  const mix=pulseMix(live);$('#pulse-title').textContent=mix?`Рядом сейчас ${mix.top.a}`:'Рядом сейчас тихо';
+}
+$('#legend').innerHTML=FEEL.map(f=>`<span><i style="background:${f.c}"></i>${f.n}</span>`).join('');
+$('#pulse').addEventListener('click',e=>{const b=e.target.getBoundingClientRect(),px=e.clientX-b.left,py=e.clientY-b.top;const c=(S.cells||[]).find(c=>Math.hypot(c.cx-px,c.cy-py)<30);$('#cell-list').innerHTML=c?c.ms.map(mini).join(''):''});
+function mini(m){return`<button class="mini" style="--f:${F(m.feel).c}" data-open="${m.code}">${m.type==='video'?`<video src="${m.src}" muted playsinline></video>`:`<img src="${m.src}" alt="">`}<div><b>${esc(m.place)}</b><br><small>${ago(m.t)} · ${F(m.feel).n}${m.word?' · «'+esc(m.word)+'»':''}</small></div></button>`}
+
+/* ---------- views / routing ---------- */
+function route(){const h=location.hash.slice(1);if(h.startsWith('m-')){if(!route.done){route.done=1;S.view='feed';renderFeed()}openMoment(h.slice(2));return}route.done=1;const v=['pulse','verify'].includes(h)?h:'feed';S.view=v;
+  $('#v-feed').hidden=v!=='feed';$('#v-pulse').hidden=v!=='pulse';$('#v-verify').hidden=v!=='verify';
+  $$('.nav a').forEach(a=>a.setAttribute('aria-current',(a.dataset.v===v&&!(v==='feed'&&S.mine))||(a.dataset.v==='mine'&&S.mine&&v==='feed')?'page':'false'));
+  if(v==='pulse')requestAnimationFrame(renderPulse);if(v==='feed')renderFeed()}
+addEventListener('hashchange',route);
+$('#me-link').addEventListener('click',e=>{e.preventDefault();S.mine=!S.mine;if(location.hash!=='#feed')location.hash='feed';else route()});
+$$('.nav a[data-v=feed]').forEach(a=>a.addEventListener('click',()=>{S.mine=false;if(location.hash==='#feed')route()}));
+$$('.seg button').forEach(b=>b.addEventListener('click',()=>{S.layer=b.dataset.layer;$$('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderFeed()}));
+$$('.chips button').forEach(b=>b.addEventListener('click',()=>{S.filter=b.dataset.f;$$('.chips button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderFeed()}));
+new ResizeObserver(()=>{if(S.view==='pulse')renderPulse()}).observe($('#v-pulse'));
+
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-open],[data-feel],[data-join],[data-share],[data-pal] button,[data-angle]');if(!t)return;
+  if(t.dataset.open!==undefined&&!t.querySelector('.multi')||t.dataset.angle){openMoment(t.dataset.open||t.dataset.angle);return}
+  if(t.querySelector('.multi')){const sc=t.querySelector('.multi'),i=Math.round(sc.scrollLeft/sc.clientWidth),code=sc.querySelectorAll('.wm .mono')[i]?.textContent;openEvent(S.moments.find(m=>m.code===code)?.event);return}
+  if(t.dataset.feel){const p=t.closest('.meta').querySelector('[data-pal]');p.hidden=!p.hidden;p.innerHTML=FEEL.map(f=>`<button style="--c:${f.c}" aria-label="${f.n}" data-k="${f.k}" aria-pressed="${S.reacts[t.dataset.feel]===f.k}"></button>`).join('');return}
+  if(t.closest('[data-pal]')){const code=t.closest('[data-pal]').dataset.pal;S.reacts[code]=t.dataset.k;put('kv',S.reacts,'reacts');toast(`Вы чувствуете: ${F(t.dataset.k).n.toLowerCase()}`);renderFeed();return}
+  if(t.dataset.join){openCam(t.dataset.join);return}
+  if(t.dataset.share){openMoment(t.dataset.share,true)}
+});
+document.addEventListener('scroll',e=>{const sc=e.target;if(!sc.classList||!sc.classList.contains('multi'))return;const i=Math.round(sc.scrollLeft/sc.clientWidth);sc.parentElement.querySelectorAll('.pager i').forEach((d,j)=>d.classList.toggle('on',i===j))},true);
+
+/* ---------- sheet ---------- */
+function sheet(html){const s=$('#sheet');$('#sheet-body').innerHTML=`<div class="grab"></div><button class="close" aria-label="Закрыть">×</button>`+html;s.hidden=false;$('#sheet-body').scrollTop=0;$$('#sheet video').forEach(v=>{bindTrim(v);v.play().catch(()=>{})})}
+function closeSheet(){$('#sheet').hidden=true;$$('#sheet video').forEach(v=>v.pause());if(location.hash.startsWith('#m-'))history.replaceState(null,'','#'+(S.view||'feed'))}
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.closest('.close'))closeSheet()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+
+function trustBars(m){const b=m.breakdown||[['Подпись ключом устройства',15],['Время сессии сходится',10],['Движение камеры по гироскопу',15],['Точность GPS',15],['Живой звук вокруг',10],[m.event?'Независимые свидетели рядом':'Свидетели рядом',m.event?7:0]];return`<div class="bars">${b.map(([n,v])=>`<div class="bar ${v<0?'neg':''}"><span>${esc(n)}</span><span class="mono" style="text-align:right">${v>0?'+':''}${v}</span><div class="tr"><i style="width:${Math.min(100,Math.abs(v)/15*100)}%"></i></div></div>`).join('')}</div>`}
+function miniMap(ms,center){const pts=ms.map(m=>({m,...local(center,m)}));const mx=Math.max(80,...pts.map(p=>Math.max(Math.abs(p.x),Math.abs(p.y))))*1.4;const X=v=>50+v/mx*45,Y=v=>50-v/mx*45;
+  return`<div class="map"><svg viewBox="0 0 100 62.5" preserveAspectRatio="xMidYMid meet"><g transform="translate(0,-18.75)"><circle cx="50" cy="50" r="${150/mx*45}" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-dasharray="1.5 1.5" vector-effect="non-scaling-stroke"/>${pts.map(p=>p.m.heading!=null?`<line x1="${X(p.x)}" y1="${Y(p.y)}" x2="${X(p.x)+Math.sin(rad(p.m.heading))*14}" y2="${Y(p.y)-Math.cos(rad(p.m.heading))*14}" stroke="${F(p.m.feel).c}" stroke-width="1.2" stroke-dasharray="2 1.5"/>`:'').join('')}${pts.map(p=>`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="2.6" fill="${F(p.m.feel).c}" stroke="#fff" stroke-width=".6"/>`).join('')}<circle cx="${X(local(center,S.me).x)}" cy="${Y(local(center,S.me).y)}" r="1.8" fill="#ff4d3d"/></g></svg></div><p class="note">Точки — откуда снят каждый ракурс, пунктир — направление камеры по компасу, круг — 150 м, красная точка — вы.</p>`}
+
+async function openMoment(code,share){
+  const m=S.moments.find(x=>x.code===code);if(!m){toast('Момент не найден на этом устройстве');return}
+  if(location.hash!=='#m-'+code)history.replaceState(null,'','#m-'+code);
+  const e=m.event?eventOf(m.event):null;
+  sheet(`<div class="big-media">${mediaEl(m)}<span class="wm"><i></i><span>Здесь и сейчас · <span class="mono">${m.code}</span> · ${dt(m.t)}</span></span></div>
+  <div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:14px;gap:10px"><span class="code mono">${m.code}</span><span class="sample" style="font-size:12px">${m.sample?'пример':m.sim?'симуляция':'ваш момент'}</span></div>
+  <h2 style="margin-top:4px">${esc(m.place)}</h2>${m.word?`<p class="word" style="margin-top:0">«${esc(m.word)}» — ${esc(m.author)}</p>`:`<p class="note" style="margin:0">${esc(m.author)}</p>`}
+  <dl class="kv"><dt>Снято</dt><dd class="mono">${dt(m.t)}${m.dur?` · ${m.dur.toFixed(1)} с`:''}</dd><dt>Место</dt><dd>${fmtD(dist(S.me,m))} от вас${m.acc?` · точность ±${Math.round(m.acc)} м`:''}</dd><dt>Устройство</dt><dd>${esc(m.device||'веб')}</dd><dt>Чувство автора</dt><dd><span style="color:${F(m.feel).c}">●</span> ${F(m.feel).n}</dd>${m.trimmed?'<dt>Обрезка</dt><dd>да, по длине</dd>':''}<dt>Звенья цепочки</dt><dd class="mono">${m.chain}</dd><dt>SHA-256</dt><dd class="mono" style="font-size:12px">${m.sha.slice(0,32)}…</dd></dl>
+  <div class="box" style="margin:0 0 12px"><div class="score"><b class="mono">${m.trust}</b><span>доверие из 100</span></div>${trustBars(m)}<p class="note" style="margin:6px 0 0">Веб-версия даёт максимум 75. Приложение с аттестацией устройства — до 100.</p></div>
+  ${e&&e.ms.length>1?`<div class="box" style="margin:0 0 12px"><h3>${e.wit} ${plural(e.wit,['свидетель','свидетеля','свидетелей'])} этого события</h3><button class="btn ghost" data-evt="${e.id}" style="width:100%;margin-top:6px">Все ракурсы и карта</button></div>`:''}
+  <div class="stack2"><button class="btn" id="vsig">Проверить подпись</button><div class="res" id="vsig-res"></div>
+  <button class="btn rec" id="dl">Скачать со знаком для соцсетей</button><button class="btn ghost" id="cp">Копировать ссылку на проверку</button><div class="res" id="dl-res"></div></div>`);
+  $('#vsig').onclick=async()=>{const ok=await verifyWith(m.sample?S.sampleKey:S.key,m.manifest,m.sig);const h=await sha(await m.blob.arrayBuffer());const same=h===m.sha;const r=$('#vsig-res');r.className='res '+(ok&&same?'ok':'bad');r.textContent=ok&&same?`Подпись верна, файл совпадает с оригиналом. Ключ ${m.sample?'автора примера':S.fp}.`:'Подпись или файл не совпадают.'};
+  $('#cp').onclick=async()=>{const url=location.href.split('#')[0]+'#m-'+m.code;try{await navigator.clipboard.writeText(url);toast('Ссылка скопирована')}catch(err){$('#dl-res').textContent=url}};
+  $('#dl').onclick=()=>exportShare(m);
+  const eb=$('[data-evt]');if(eb)eb.onclick=()=>openEvent(eb.dataset.evt);
+  if(share)$('#dl').scrollIntoView({block:'center'});
+}
+function openEvent(id){const e=eventOf(id);if(!e)return;const join=canJoin(e);
+  sheet(`<h2 style="margin-top:8px;padding-right:50px">${esc(e.place)}</h2><p class="lead">${e.wit} ${plural(e.wit,['свидетель','свидетеля','свидетелей'])} · с ${hms(new Date(e.first)).slice(0,5)} до ${hms(new Date(e.last)).slice(0,5)} · ${fmtD(dist(S.me,e))} от вас</p>
+  <div class="angles">${e.ms.map(m=>`<button data-angle="${m.code}">${mediaEl(m)}<small>${esc(m.author)} · ${esc(m.device||'')} · ${ago(m.t)}${m.joined?' · присоединился':''}</small></button>`).join('')}</div>
+  ${miniMap(e.ms,e)}
+  <button class="btn ${join?'rec':'ghost'}" data-join="${e.id}" ${join?'':'disabled'} style="width:100%">${join?'Я тоже здесь — снять свой ракурс':'«Я тоже здесь» работает в 150 м в первый час'}</button>`)}
+
+/* ---------- share export ---------- */
+let dlCap=null;try{window.claude?.use?.('downloads').then(d=>dlCap=d).catch(()=>{})}catch(e){}
+async function saveFile(name,blob){if(dlCap){try{await dlCap.save({filename:name,data:blob});return true}catch(e){if(e&&/declin|cancel/i.test(e.message||''))return false}}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();return true}catch(e){return false}}
+function qrCanvas(text,size){try{const d=document.createElement('div');new QRCode(d,{text,width:size,height:size,correctLevel:QRCode.CorrectLevel.L,colorDark:'#14110f',colorLight:'#f2ebe1'});return d.querySelector('canvas')}catch(e){return null}}
+function drawMark(x,W,H,m,qr){const s=W/720,pos=parseInt(m.sha.slice(0,2),16)%2,bw=420*s,bh=150*s,mg=(28+parseInt(m.sha.slice(2,4),16)%24)*s,bx=pos?W-bw-mg:mg,by=H-bh-mg;
+  x.fillStyle='rgba(20,17,15,.72)';x.beginPath();x.roundRect?x.roundRect(bx,by,bw,bh,22*s):x.rect(bx,by,bw,bh);x.fill();
+  x.fillStyle='#ff4d3d';x.beginPath();x.arc(bx+34*s,by+40*s,11*s,0,7);x.fill();x.strokeStyle='#f2ebe1';x.lineWidth=3*s;x.beginPath();x.arc(bx+34*s,by+40*s,19*s,0,7);x.stroke();
+  x.fillStyle='#f2ebe1';x.font=`700 ${26*s}px Golos Text, sans-serif`;x.fillText('Здесь и сейчас',bx+64*s,by+50*s);
+  x.font=`700 ${34*s}px JetBrains Mono, monospace`;x.fillText(m.code,bx+22*s,by+100*s);
+  x.font=`500 ${18*s}px JetBrains Mono, monospace`;x.globalAlpha=.85;x.fillText(dt(m.t),bx+22*s,by+130*s);x.globalAlpha=1;
+  if(qr)x.drawImage(qr,bx+bw-128*s,by+11*s,118*s,118*s)}
+async function exportShare(m){const res=$('#dl-res');res.className='res';res.textContent='Готовлю файл со знаком…';
+  const url=location.href.split('#')[0]+'#m-'+m.code,qr=qrCanvas(url,256);
+  if(m.type==='photo'){const img=new Image();img.src=m.src;await img.decode();const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const x=c.getContext('2d');x.drawImage(img,0,0);drawMark(x,c.width,c.height,m,qr);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));const ok=await saveFile(`zdes-${m.code}.jpg`,blob);res.className='res '+(ok?'ok':'');res.textContent=ok?'Фото со знаком и QR сохранено. В подписи к посту добавьте ссылку на проверку.':'Сохранение отменено.';return}
+  const v=document.createElement('video');v.src=m.src;v.muted=true;v.playsInline=true;await new Promise(r=>v.onloadedmetadata=r);
+  const c=document.createElement('canvas');c.width=v.videoWidth||720;c.height=v.videoHeight||1280;const x=c.getContext('2d');const[a,b]=m.trim||[0,v.duration||m.dur||10];
+  const mime=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'video/webm';
+  const rec=new MediaRecorder(c.captureStream(30),{mimeType:mime});const ch=[];rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
+  v.currentTime=a;await new Promise(r=>v.onseeked=r);rec.start();await v.play();
+  await new Promise(done=>{const loop=()=>{x.drawImage(v,0,0,c.width,c.height);drawMark(x,c.width,c.height,m,qr);res.textContent=`Накладываю знак… ${Math.round((v.currentTime-a)/(b-a)*100)}%`;if(v.currentTime>=b-.05||v.ended){v.pause();done()}else requestAnimationFrame(loop)};loop()});
+  rec.stop();await new Promise(r=>rec.onstop=r);const blob=new Blob(ch,{type:mime});const ok=await saveFile(`zdes-${m.code}.${mime.includes('mp4')?'mp4':'webm'}`,blob);res.className='res '+(ok?'ok':'');res.textContent=ok?'Видео со знаком и QR сохранено (в демо без звука).':'Сохранение отменено.'}
+
+/* ---------- sensors & geo ---------- */
+function startGeo(prompt){if(!navigator.geolocation){setWhere();return}try{navigator.geolocation.getCurrentPosition(p=>{const first=!S.me.real;S.me={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,real:true};setWhere();if(first){buildSamples().then(()=>{route()})}},()=>setWhere(),{enableHighAccuracy:true,timeout:8000,maximumAge:30000})}catch(e){setWhere()}}
+function placeName(p){const near=S.moments.filter(m=>m.sample).map(m=>({m,d:dist(p,m)})).sort((a,b)=>a.d-b.d)[0];if(near&&near.d<300)return near.m.place;return S.me.real?`Ваше место · ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`:'Площадь Республики'}
+function setWhere(){$('#where').innerHTML=`<span class="dot"></span> ${esc(S.me.real?placeName(S.me)+(S.me.acc?` · ±${Math.round(S.me.acc)} м`:''):'Ереван, центр · место по умолчанию')}`}
+let sensOn=false;function startSensors(){if(sensOn)return;sensOn=true;
+  addEventListener('devicemotion',e=>{const r=e.rotationRate,a=e.accelerationIncludingGravity;if(r&&(r.alpha!=null)){S.sens.g=[r.alpha||0,r.beta||0,r.gamma||0];S.sens.motion=true}if(a)S.sens.a=[a.x||0,a.y||0,a.z||0]});
+  const ori=e=>{const h=e.webkitCompassHeading!=null?e.webkitCompassHeading:(e.absolute&&e.alpha!=null?(360-e.alpha)%360:null);if(h!=null)S.sens.h=h};
+  addEventListener('deviceorientationabsolute',ori);addEventListener('deviceorientation',ori)}
+async function askMotion(){try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission();if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}}
+
+/* ---------- camera ---------- */
+const C={stream:null,sim:false,mode:'photo',rec:null,log:[],buf:[],tick:null,an:null,ac:null,eventId:null,simRaf:0,t0:0};
+async function openCam(eventId){
+  C.eventId=eventId||null;$('#cam').hidden=false;document.body.style.overflow='hidden';$('#pre').hidden=false;$('#trig').disabled=true;$('#recd').textContent='';
+  askMotion();startSensors();startGeo();
+  let st=null;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:true})}catch(e){try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}})}catch(e2){st=null}}
+  C.sim=!st;$('#cam-sim').hidden=!C.sim;if(C.sim)st=startSim();C.stream=st;const vf=$('#vf');vf.srcObject=st;vf.play().catch(()=>{});
+  meter(st);
+  C.tick=setInterval(()=>{const now=new Date();$('#cam-t').textContent=hms(now);$('#cam-p').textContent=(C.eventId?'Событие: ':'')+placeName(S.me)+(S.me.acc?` · ±${Math.round(S.me.acc)} м`:'');
+    if(C.sim){const t=performance.now()/1000;S.sens.g=[Math.sin(t*1.3)*.08,Math.cos(t*.9)*.06,Math.sin(t*2.1)*.05];S.sens.h=(214+Math.sin(t*.3)*6+360)%360}
+    const smp={t:Date.now(),g:S.sens.g.map(v=>+v.toFixed(3)),a:S.sens.a.map(v=>+v.toFixed(2)),h:S.sens.h==null?null:Math.round(S.sens.h),db:Math.round(S.sens.db)};C.buf.push(smp);if(C.buf.length>40)C.buf.shift();if(C.rec)C.log.push(smp);
+    $('#cam-sens').innerHTML=`гироскоп ${S.sens.motion||C.sim?'●':'—'} ${Math.hypot(...S.sens.g).toFixed(2)}<br>компас ${S.sens.h==null?'—':Math.round(S.sens.h)+'°'}<br>звук ${Math.round(S.sens.db)} дБ<br>GPS ${S.me.real?'±'+Math.round(S.me.acc)+' м':'—'}`},50);
+  setTimeout(()=>{$('#pre').hidden=true;$('#trig').disabled=false},3000);
+}
+function meter(st){try{const tr=st.getAudioTracks();if(!tr.length){C.an=null;return}C.ac=new (window.AudioContext||window.webkitAudioContext)();const src=C.ac.createMediaStreamSource(new MediaStream(tr));C.an=C.ac.createAnalyser();C.an.fftSize=512;src.connect(C.an);const d=new Float32Array(512);const loop=()=>{if(!C.an)return;C.an.getFloatTimeDomainData(d);let s=0;for(const v of d)s+=v*v;S.sens.db=20*Math.log10(Math.sqrt(s/d.length)+1e-6);requestAnimationFrame(loop)};loop()}catch(e){C.an=null}}
+function startSim(){const c=$('#simc'),x=c.getContext('2d');const base=document.createElement('canvas');scene(77,{kind:'street',hour:new Date().getHours(),tint:'#ff4d3d',w:760,h:1320},base);let t0=performance.now();
+  const loop=()=>{const t=(performance.now()-t0)/1000;x.drawImage(base,-20+Math.sin(t*1.3)*8,-20+Math.cos(t*.9)*6);for(let i=0;i<6;i++){const px=(i*137+t*90*(i%2?1:-1))%880-80,py=760+i*40;x.fillStyle=i%2?'rgba(255,70,60,.9)':'rgba(255,240,200,.95)';x.beginPath();x.arc((px+880)%880-60,py,6,0,7);x.fill()}S.sens.db=-38+Math.sin(t*3)*4+Math.random()*3;C.simRaf=requestAnimationFrame(loop)};loop();return c.captureStream(30)}
+function closeCam(){clearInterval(C.tick);cancelAnimationFrame(C.simRaf);if(C.rec&&C.rec.state!=='inactive')C.rec.stop();C.rec=null;C.stream&&C.stream.getTracks().forEach(t=>t.stop());C.stream=null;try{C.ac&&C.ac.close()}catch(e){}C.an=null;$('#cam').hidden=true;document.body.style.overflow='';$('#trig').classList.remove('on');$('#trig').style.setProperty('--p','0%')}
+$('#cam-x').onclick=closeCam;$('#shoot').onclick=()=>openCam(null);
+$$('.modes button').forEach(b=>b.onclick=()=>{if(C.rec)return;C.mode=b.dataset.m;$$('.modes button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#trig').classList.toggle('v',C.mode==='video');$('#cam-lim').textContent=C.mode==='video'?'до 60 секунд':'без фильтров · без монтажа'});
+$('#trig').onclick=async()=>{const nonce=hex(crypto.getRandomValues(new Uint8Array(12)));
+  if(C.mode==='photo'){const vf=$('#vf'),c=document.createElement('canvas');c.width=vf.videoWidth||720;c.height=vf.videoHeight||1280;c.getContext('2d').drawImage(vf,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));const t=Date.now();const h=await sha(await blob.arrayBuffer());
+    const cap={type:'photo',blob,t_start:t,t_end:t,dur:0,sensors:C.buf.slice(),chain:[h],nonce,ahash:aHash(c),sim:C.sim,heading:S.sens.h,eventId:C.eventId,geo:{...S.me}};closeCam();postCapture(cap);return}
+  if(!C.rec){const mime=['video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
+    let rec;try{rec=new MediaRecorder(C.stream,mime?{mimeType:mime}:{})}catch(e){toast('Запись видео недоступна в этом браузере');return}
+    const chunks=[],chain=[];let prev='0'.repeat(64),q=Promise.resolve();C.log=C.buf.slice(-10);
+    rec.ondataavailable=e=>{if(!e.data.size)return;chunks.push(e.data);q=q.then(async()=>{const ab=await e.data.arrayBuffer();const join=new Uint8Array(32+ab.byteLength);join.set(Uint8Array.from(prev.match(/../g).map(x=>parseInt(x,16))),0);join.set(new Uint8Array(ab),32);prev=await sha(join);chain.push(prev)})};
+    rec.onstop=async()=>{await q;const t1=Date.now();const blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});const sens=C.log.slice();const cap={type:'video',blob,t_start:C.t0,t_end:t1,dur:(t1-C.t0)/1000,sensors:sens,chain,nonce,sim:C.sim,heading:S.sens.h,eventId:C.eventId,geo:{...S.me}};C.rec=null;closeCam();postCapture(cap)};
+    C.rec=rec;C.t0=Date.now();rec.start(1000);$('#trig').classList.add('on');
+    const tm=setInterval(()=>{if(!C.rec){clearInterval(tm);return}const s=(Date.now()-C.t0)/1000;$('#recd').innerHTML=`<span class="dot"></span> ${pad(Math.floor(s/60))}:${pad(Math.floor(s%60))}`;$('#trig').style.setProperty('--p',Math.min(100,s/60*100)+'%');if(s>=60){clearInterval(tm);C.rec.stop()}},200)}
+  else{C.rec.stop()}};
+
+/* ---------- post capture ---------- */
+function trustOf(cap){const g=cap.sensors.map(s=>Math.hypot(...s.g)),db=cap.sensors.map(s=>s.db);const vr=a=>{if(a.length<3)return 0;const m=a.reduce((x,y)=>x+y,0)/a.length;return a.reduce((x,y)=>x+(y-m)**2,0)/a.length};
+  const geo=cap.geo,b=[['Подпись ключом устройства',15],['Время сессии сходится',10],['Движение камеры по гироскопу',!cap.sim&&vr(g)>.0005?15:0],['Точность GPS',geo.real?(geo.acc<20?15:geo.acc<100?8:3):0],['Живой звук вокруг',!cap.sim&&vr(db)>1?10:0]];
+  if(cap.sim)b.push(['Симуляция камеры: потолок 20',-30]);let tot=b.reduce((s,x)=>s+x[1],0);tot=Math.max(5,Math.min(cap.sim?20:75,tot));return{tot,b}}
+function postCapture(cap){const url=URL.createObjectURL(cap.blob);cap.url=url;cap.feel=null;
+  sheet(`<h2 style="margin-top:8px;padding-right:50px">Ваш момент</h2><p class="lead">Снято ${hms(new Date(cap.t_start))}${cap.type==='video'?` · ${cap.dur.toFixed(1)} с`:''} · цепочка из ${cap.chain.length} ${plural(cap.chain.length,['звена','звеньев','звеньев'])}${cap.sim?' · симуляция':''}</p>
+  <div class="big-media">${cap.type==='video'?`<video id="pv" src="${url}" playsinline controls loop></video>`:`<img src="${url}" alt="Снятый кадр">`}</div>
+  ${cap.type==='video'?`<div class="trim"><label>Начало <span class="mono" id="ta-v">0,0</span> с<input type="range" id="ta" min="0" max="${cap.dur.toFixed(1)}" step="0.1" value="0"></label><label>Конец <span class="mono" id="tb-v">${cap.dur.toFixed(1).replace('.',',')}</span> с<input type="range" id="tb" min="0" max="${cap.dur.toFixed(1)}" step="0.1" value="${cap.dur.toFixed(1)}"></label><span class="note" style="margin:0">Обрезка только по длине; момент получит пометку «обрезано».</span></div>`:''}
+  <h3 style="margin:16px 0 0">Что вы чувствуете здесь и сейчас?</h3><div class="pal" id="pfeel">${FEEL.map(f=>`<button style="--c:${f.c}" data-k="${f.k}" aria-label="${f.n}" aria-pressed="false"></button>`).join('')}</div><p class="note" id="pfeel-n">Выберите цвет</p>
+  <input class="word-in" id="pword" maxlength="40" placeholder="Одно слово или короткая фраза (необязательно)">
+  <div class="stack2"><button class="btn rec" id="pub" disabled>Опубликовать</button><button class="btn ghost" id="redo">Переснять</button></div>`);
+  $$('#pfeel button').forEach(b=>b.onclick=()=>{cap.feel=b.dataset.k;$$('#pfeel button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#pfeel-n').textContent=F(cap.feel).n;$('#pub').disabled=false});
+  if(cap.type==='video'){const pv=$('#pv'),ta=$('#ta'),tb=$('#tb');const sync=()=>{if(+ta.value>+tb.value-0.5)ta.value=Math.max(0,+tb.value-.5);$('#ta-v').textContent=(+ta.value).toFixed(1).replace('.',',');$('#tb-v').textContent=(+tb.value).toFixed(1).replace('.',',');pv.currentTime=+ta.value};ta.oninput=sync;tb.oninput=sync;pv.ontimeupdate=()=>{if(pv.currentTime>+tb.value)pv.currentTime=+ta.value}}
+  $('#redo').onclick=()=>{closeSheet();openCam(cap.eventId)};
+  $('#pub').onclick=()=>publish(cap)}
+async function publish(cap){$('#pub').disabled=true;$('#pub').textContent='Подписываю…';
+  const code=mkCode(),h=await sha(await cap.blob.arrayBuffer()),geo=cap.geo;
+  let trim=null;if(cap.type==='video'){const a=+$('#ta').value,b=+$('#tb').value;if(a>0.05||b<cap.dur-0.05)trim=[a,b]}
+  if(cap.type==='video'&&!cap.ahash){try{const v=document.createElement('video');v.src=cap.url;v.muted=true;await new Promise(r=>{v.onloadeddata=r;setTimeout(r,1500)});cap.ahash=aHash(v)}catch(e){cap.ahash=null}}
+  const tr=trustOf(cap);
+  const man=JSON.stringify({code,type:cap.type,t_start:cap.t_start,t_end:cap.t_end,duration:cap.dur,nonce:cap.nonce,lat:+geo.lat.toFixed(5),lng:+geo.lng.toFixed(5),acc:geo.acc,heading:cap.heading==null?null:Math.round(cap.heading),sha256:h,chain_root:cap.chain.at(-1),chain_len:cap.chain.length,sensors:cap.sensors.length,trim,device:cap.sim?'web-sim':'web',feel:cap.feel});
+  const sig=await signWith(S.key,man);
+  const m={code,author:'вы',type:cap.type,src:cap.url,blob:cap.blob,t:cap.t_start,lat:geo.lat,lng:geo.lng,acc:geo.acc,place:placeName(geo),feel:cap.feel,word:$('#pword').value.trim(),event:null,heading:cap.heading,sha:h,ahash:cap.ahash,chain:cap.chain.length,manifest:man,sig,trust:tr.tot,breakdown:tr.b,device:cap.sim?'веб · симуляция':'веб-камера',sim:cap.sim,dur:cap.dur,trim,trimmed:!!trim,reacts:{}};
+  const det=detect(m,cap.eventId);
+  if(det.auto){m.event=det.event;m.joined=!!cap.eventId;m.breakdown.push(['Независимые свидетели рядом',7]);m.trust=Math.min(cap.sim?20:75,m.trust+7)}
+  S.moments.push(m);const store={...m};delete store.src;put('m',store);
+  S.layer='now';S.mine=false;$$('.seg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.layer==='now'));
+  if(det.ask){sheet(`<h2 style="margin-top:8px">Похоже, вы на том же событии</h2><p class="lead">«${esc(det.place)}» · ${det.wit} ${plural(det.wit,['свидетель','свидетеля','свидетелей'])} · вероятность ${(det.p*100).toFixed(0)}%</p><div class="prompt">${det.why.map(w=>'• '+esc(w)).join('<br>')}</div><div class="stack2"><button class="btn rec" id="j-yes">Да, присоединить мой ракурс</button><button class="btn ghost" id="j-no">Нет, это отдельный момент</button></div>`);
+    $('#j-yes').onclick=()=>{m.event=det.event;m.breakdown.push(['Независимые свидетели рядом',7]);m.trust=Math.min(m.sim?20:75,m.trust+7);put('m',{...m,src:undefined});closeSheet();location.hash='feed';renderFeed();openMoment(code)};$('#j-no').onclick=()=>{closeSheet();location.hash='feed';renderFeed();openMoment(code)};return}
+  closeSheet();if(location.hash!=='#feed')location.hash='feed';renderFeed();openMoment(code);toast(det.auto?`Добавлено к событию: ${det.place}`:'Момент подписан и опубликован')}
+function rayHit(a,ha,b,hb){const da=[Math.sin(rad(ha)),Math.cos(rad(ha))],db=[Math.sin(rad(hb)),Math.cos(rad(hb))];const den=da[0]*db[1]-da[1]*db[0];if(Math.abs(den)<.05)return null;const dx=b.x-a.x,dy=b.y-a.y;const t=(dx*db[1]-dy*db[0])/den,u=(dx*da[1]-dy*da[0])/den;return t>0&&u>0&&t<400&&u<400}
+function detect(m,boundId){
+  if(boundId){const e=eventOf(boundId);return{auto:true,event:boundId,place:e?.place||'',wit:e?.wit||1,p:.95}}
+  let best=null;
+  for(const o of S.moments){if(o.author===m.author||o===m)continue;const d=dist(m,o),dtm=Math.abs(m.t-o.t)/1000;if(d>150||dtm>600)continue;
+    const why=[`${Math.round(d)} м друг от друга`,`${Math.round(dtm/60)} мин разницы`];let lg=-2+2.2*(1-d/150)+1.5*(1-dtm/600);
+    if(m.heading!=null&&o.heading!=null){const A={x:0,y:0},B=local(m,o);if(rayHit(A,m.heading,B,o.heading)){lg+=1.2;why.push('камеры смотрят на одну точку')}}
+    if(o.place===m.place){lg+=.8;why.push('одна площадка на карте')}
+    const p=1/(1+Math.exp(-lg));if(!best||p>best.p){const id=o.event||('E'+o.code);best={p,o,why,id}}}
+  if(!best||best.p<.6)return{};
+  if(!best.o.event)best.o.event=best.id;
+  const e=eventOf(best.id);const r={event:best.id,place:best.o.place,wit:e?e.wit:1,p:best.p,why:best.why};
+  return best.p>=.85?{...r,auto:true}:{...r,ask:true}}
+
+/* ---------- verify ---------- */
+$('#code-go').onclick=()=>{const c=$('#code-in').value.trim().toUpperCase();const m=S.moments.find(x=>x.code===c);if(m){$('#code-res').textContent='';openMoment(c)}else{$('#code-res').className='res bad';$('#code-res').textContent='Такого кода на этом устройстве нет. В полной версии код проверяется на сервере.'}};
+$('#code-in').addEventListener('keydown',e=>{if(e.key==='Enter')$('#code-go').click()});
+$('#vfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const res=$('#file-res');res.className='res';res.textContent='Сравниваю…';
+  const h=await sha(await f.arrayBuffer());let m=S.moments.find(x=>x.sha===h);
+  if(m){res.className='res ok';res.innerHTML=`Точное совпадение с оригиналом <b class="mono">${m.code}</b> — «${esc(m.place)}», ${dt(m.t)}. <button class="btn ghost" data-open="${m.code}" style="margin-top:8px">Открыть момент</button>`;e.target.value='';return}
+  let ah=null;try{if(f.type.startsWith('image/')){const img=await createImageBitmap(f);ah=aHash(img)}else{const v=document.createElement('video');v.src=URL.createObjectURL(f);v.muted=true;await new Promise(r=>{v.onloadeddata=r;setTimeout(r,2000)});ah=aHash(v)}}catch(err){}
+  const near=ah?S.moments.filter(x=>x.ahash).map(x=>({x,d:hamming(ah,x.ahash)})).sort((a,b)=>a.d-b.d)[0]:null;
+  if(near&&near.d<=8){res.className='res ok';res.innerHTML=`Визуально совпадает с моментом <b class="mono">${near.x.code}</b> (отличие ${near.d} из 64). Файл пересжат — например, соцсетью, — но картинка та же. <button class="btn ghost" data-open="${near.x.code}" style="margin-top:8px">Открыть оригинал</button>`}
+  else{res.className='res bad';res.textContent='Совпадений с подписанными моментами нет. Происхождение файла не подтверждено.'}e.target.value=''};
+
+/* ---------- boot ---------- */
+setInterval(()=>{$('#clock').textContent=hms(new Date())},250);$('#clock').textContent=hms(new Date());
+(async()=>{
+  try{S.reacts=(await get('kv','reacts'))||{}}catch(e){}
+  await keys();await buildSamples();
+  const mine=await getAll('m');for(const m of mine){if(!m.blob)continue;m.src=URL.createObjectURL(m.blob);S.moments.push(m)}
+  setWhere();route();startGeo();
+})();
+}
+</script>
+</body>
+</html>
