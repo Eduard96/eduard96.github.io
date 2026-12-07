@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1013">
+<title>HANIS · проверка «снято вживую»</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1013'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%237fd1b9' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23e8b86a'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#0d1013;--card:#161b20;--line:#252d35;--tx:#e6ebef;--mut:#8b98a5;--ok:#7fd1b9;--bad:#e07a6a;--mid:#e8b86a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px 14px 40px;max-width:620px;margin-inline:auto}
+h1{font-size:20px;margin:4px 0 2px;letter-spacing:.06em}
+.sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+#stage{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:3/4;border:1px solid var(--line)}
+video{width:100%;height:100%;object-fit:cover;display:block}
+#hint{position:absolute;left:0;right:0;bottom:0;padding:14px;background:linear-gradient(transparent,rgba(0,0,0,.85));font-size:16px;font-weight:600;min-height:48px}
+#stepname{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:20px;font-size:12px;color:var(--ok)}
+button{width:100%;margin:14px 0 6px;padding:15px;border:0;border-radius:12px;background:var(--ok);color:#06211a;font-size:16px;font-weight:700}
+button:disabled{opacity:.45}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--tx);font-weight:500}
+#score{display:none;text-align:center;margin:16px 0 6px;padding:16px;background:var(--card);border-radius:14px;border:1px solid var(--line)}
+#score b{display:block;font-size:44px}
+ul{list-style:none;padding:0;margin:8px 0}
+li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;display:grid;grid-template-columns:26px 1fr;gap:2px 8px}
+li .i{font-size:18px;grid-row:span 2}
+li .n{font-weight:600}
+li .d{color:var(--mut);font-size:13px}
+.pass .i{color:var(--ok)}.fail .i{color:var(--bad)}.unclear .i{color:var(--mid)}.na .i,.info .i{color:var(--mut)}
+h2{font-size:15px;margin:20px 0 4px;color:var(--mut);font-weight:600}
+.native li{grid-template-columns:1fr}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>HANIS</h1>
+<p class="sub">Демо проверки: снято вживую или снят экран. Всё считается на телефоне, ничего не отправляется.</p>
+<div id="stage"><video id="v" playsinline muted autoplay></video><div id="stepname">готов</div><div id="hint">Нажмите «Начать». Займёт ~15 секунд.</div></div>
+<button id="go">Начать проверку</button>
+<div id="score"></div>
+<ul id="list"></ul>
+<div id="after" hidden>
+<button id="dl" class="ghost">Скачать отчёт (JSON)</button>
+<h2>Проверки, которые откроются в нативном приложении</h2>
+<ul class="native">
+<li>Подпись защищённым чипом телефона (App Attest / Key Attestation) и формат C2PA</li>
+<li>Глубина через LiDAR / стереопару</li>
+<li>3D-сенсор лица оператора (TrueDepth / ToF)</li>
+<li>Списки Wi-Fi-точек и сотовых вышек</li>
+<li>Датчик мерцания и спектра света</li>
+<li>Фонарик, ручная выдержка и две камеры сразу на iPhone</li>
+</ul>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const W=96,H=72;
+const video=$('#v');
+let stream=null,track=null;
+const checks=[];const raw={};
+const ICON={pass:'✔',fail:'✖',unclear:'◐',na:'—',info:'ℹ'};
+function hint(t){$('#hint').textContent=t}
+function step(t){$('#stepname').textContent=t}
+function add(id,name,status,detail,weight=1){
+  checks.push({id,name,status,detail,weight});
+  const li=document.createElement('li');li.className=status;
+  li.innerHTML=`<span class="i">${ICON[status]}</span><span class="n"></span><span class="d"></span>`;
+  li.querySelector('.n').textContent=name;li.querySelector('.d').textContent=detail;
+  $('#list').appendChild(li);
+}
+const cvs={};
+function grab(v,w=W,h=H){
+  const k=w+'x'+h;let c=cvs[k];
+  if(!c){const el=document.createElement('canvas');el.width=w;el.height=h;c=cvs[k]={el,ctx:el.getContext('2d',{willReadFrequently:true})}}
+  c.ctx.drawImage(v,0,0,w,h);
+  const d=c.ctx.getImageData(0,0,w,h).data;const g=new Float32Array(w*h);let R=0,G=0,B=0;
+  for(let i=0,j=0;i<d.length;i+=4,j++){g[j]=.299*d[i]+.587*d[i+1]+.114*d[i+2];R+=d[i];G+=d[i+1];B+=d[i+2]}
+  const n=w*h;return{g,rgb:[R/n,G/n,B/n]};
+}
+function mean(a){let s=0;for(const x of a)s+=x;return a.length?s/a.length:0}
+function median(a){const b=[...a].sort((x,y)=>x-y);return b.length?b[b.length>>1]:0}
+function corr(a,b){const n=Math.min(a.length,b.length);if(n<3)return 0;const ma=mean(a.slice(0,n)),mb=mean(b.slice(0,n));let sab=0,saa=0,sbb=0;
+  for(let i=0;i<n;i++){const x=a[i]-ma,y=b[i]-mb;sab+=x*y;saa+=x*x;sbb+=y*y}return saa&&sbb?sab/Math.sqrt(saa*sbb):0}
+
+/* датчики движения и компас */
+const mot={a:0,b:0,g:0,count:0};let heading=null;
+addEventListener('devicemotion',e=>{const r=e.rotationRate||{};mot.a=r.alpha||0;mot.b=r.beta||0;mot.g=r.gamma||0;mot.count++});
+addEventListener('deviceorientationabsolute',e=>{if(e.alpha!=null)heading=(360-e.alpha)%360});
+addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null)heading=e.webkitCompassHeading});
+
+function getGeo(){return new Promise(res=>{if(!navigator.geolocation)return res(null);
+  navigator.geolocation.getCurrentPosition(p=>res(p),()=>res(null),{enableHighAccuracy:true,timeout:9000,maximumAge:0})})}
+
+async function setTorch(on){try{await track.applyConstraints({advanced:[{torch:on}]})}catch(e){}}
+
+async function snapshot(){const c=document.createElement('canvas');c.width=320;c.height=240;c.getContext('2d').drawImage(video,0,0,320,240);
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));raw.snapshot=b?new Uint8Array(await b.arrayBuffer()):new Uint8Array()}
+
+/* 1. Вспышка фонарика кодом */
+async function stepFlash(){
+  step('1 · свет фонарика');
+  await snapshot();
+  const caps=track.getCapabilities?track.getCapabilities():{};
+  if(!caps.torch){raw.rearRGB=grab(video).rgb;
+    add('flash','Отклик сцены на код фонариком','na','Фонарик закрыт для этого браузера (iPhone Safari и часть Android). В приложении он доступен.',2);return}
+  hint('Держите телефон неподвижно — фонарик мигнёт кодом');await sleep(500);
+  let bits;do{bits=Array.from({length:10},()=>Math.random()<.5?1:0)}while(bits.reduce((a,b)=>a+b)<3||bits.reduce((a,b)=>a+b)>7);
+  raw.flashCode=bits.join('');
+  const samples=[];let cur=0,run=true;
+  const sampler=(async()=>{while(run){const f=grab(video);samples.push({b:cur,g:f.g,rgb:f.rgb});await sleep(40)}})();
+  for(const b of bits){cur=b;await setTorch(!!b);await sleep(230)}
+  cur=0;await setTorch(false);await sleep(150);run=false;await sampler;
+  const c=samples.map(s=>s.b);const n=samples.length;
+  const GX=6,GY=4,bw=16,bh=18;
+  const blocks=[];for(let by=0;by<GY;by++)for(let bx=0;bx<GX;bx++){blocks.push(samples.map(s=>{let t=0;for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)t+=s.g[(by*bh+y)*W+bx*bw+x];return t/(bw*bh)}))}
+  const glob=samples.map(s=>mean(s.g));
+  let bestL=0,bestR=-2;for(let L=0;L<=7;L++){const r=corr(glob.slice(L),c.slice(0,n-L));if(r>bestR){bestR=r;bestL=L}}
+  const L=bestL,cc=c.slice(0,n-L);
+  const amps=[],resp=[];
+  for(const ser of blocks){const s=ser.slice(L);const on=[],off=[];s.forEach((v,i)=>(cc[i]?on:off).push(v));
+    const amp=mean(on)-mean(off);const r=corr(s,cc);amps.push(amp);resp.push(r>.4&&amp>1.5)}
+  const offRGB=[0,1,2].map(k=>mean(samples.filter(s=>!s.b).map(s=>s.rgb[k])));raw.rearRGB=offRGB;
+  const frac=resp.filter(Boolean).length/resp.length;const sorted=[...amps].sort((a,b)=>a-b);const med=sorted[sorted.length>>1],mx=sorted[sorted.length-1];
+  const glare=mx>6&&med<1.5&&mx>5*Math.max(med,.3);
+  raw.flash={r:+bestR.toFixed(3),lagSamples:L,respondingBlocks:+frac.toFixed(2),medAmp:+med.toFixed(2),maxAmp:+mx.toFixed(2),glare};
+  if(glare)add('flash','Отклик сцены на код фонариком','fail',`Свет вернулся одним ярким пятном (×${(mx/Math.max(med,.3)).toFixed(0)} к остальному кадру): так отражает плоское стекло экрана.`,2);
+  else if(bestR>.5&&frac>=.3)add('flash','Отклик сцены на код фонариком','pass',`Сцена ответила на код ${raw.flashCode}: совпадение ${(bestR*100).toFixed(0)}%, откликнулось ${(frac*100).toFixed(0)}% участков кадра.`,2);
+  else if(bestR<.25)add('flash','Отклик сцены на код фонариком','unclear','Отклика почти нет: сцена далеко или вокруг очень светло. Экран вдали выглядит так же, поэтому решают другие проверки.',2);
+  else add('flash','Отклик сцены на код фонариком','unclear',`Слабый отклик: совпадение ${(bestR*100).toFixed(0)}%, участков ${(frac*100).toFixed(0)}%.`,2);
+}
+
+/* поток по блокам с субпиксельным уточнением */
+function blockFlow(A,B){
+  const out=[],bs=12,R=6,S=2*R+1;
+  for(let by=0;by<4;by++)for(let bx=0;bx<6;bx++){
+    const x0=8+bx*bs,y0=8+by*bs;let s=0,s2=0;
+    for(let y=0;y<bs;y++)for(let x=0;x<bs;x++){const p=A[(y0+y)*W+x0+x];s+=p;s2+=p*p}
+    const m=s/144,sd=Math.sqrt(Math.max(0,s2/144-m*m));if(sd<5)continue;
+    const cost=new Float32Array(S*S);let best=1e18,bu=0,bv=0;
+    for(let dv=-R;dv<=R;dv++)for(let du=-R;du<=R;du++){let c=0;
+      for(let y=0;y<bs;y++){const ra=(y0+y)*W+x0,rb=(y0+y+dv)*W+x0+du;for(let x=0;x<bs;x++)c+=Math.abs(A[ra+x]-B[rb+x])}
+      cost[(dv+R)*S+du+R]=c;if(c<best){best=c;bu=du;bv=dv}}
+    let su=bu,sv=bv;
+    if(bu>-R&&bu<R){const l=cost[(bv+R)*S+bu-1+R],r=cost[(bv+R)*S+bu+1+R],d=l-2*best+r;if(d>0)su=bu+.5*(l-r)/d}
+    if(bv>-R&&bv<R){const l=cost[(bv-1+R)*S+bu+R],r=cost[(bv+1+R)*S+bu+R],d=l-2*best+r;if(d>0)sv=bv+.5*(l-r)/d}
+    out.push({x:x0+6,y:y0+6,u:su,v:sv});
+  }return out}
+function solve3(M,b){const det=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  const D=det(M);if(Math.abs(D)<1e-9)return null;return[0,1,2].map(k=>det(M.map((row,i)=>row.map((v,j)=>j===k?b[i]:v)))/D)}
+function affineResidual(fl){
+  const M=[[0,0,0],[0,0,0],[0,0,0]],bu=[0,0,0],bv=[0,0,0];
+  for(const f of fl){const p=[1,f.x,f.y];for(let i=0;i<3;i++){for(let j=0;j<3;j++)M[i][j]+=p[i]*p[j];bu[i]+=p[i]*f.u;bv[i]+=p[i]*f.v}}
+  const a=solve3(M,bu),b=solve3(M,bv);if(!a||!b)return null;
+  let e=0,mag=0;for(const f of fl){const pu=a[0]+a[1]*f.x+a[2]*f.y,pv=b[0]+b[1]*f.x+b[2]*f.y;e+=(f.u-pu)**2+(f.v-pv)**2;mag+=Math.hypot(f.u,f.v)}
+  return{res:Math.sqrt(e/fl.length),mag:mag/fl.length}}
+
+/* 2. Движение: гироскоп и параллакс */
+async function stepMove(){
+  step('2 · движение');
+  hint('Плавно ведите телефон вбок влево-вправо, как будто идёте мимо (3 сек)');await sleep(900);
+  const frames=[],gy=[];const tEnd=performance.now()+3200;const c0=mot.count;
+  while(performance.now()<tEnd){frames.push(grab(video).g);gy.push([mot.a,mot.b,mot.g]);await sleep(55)}
+  hint('Готово, держите телефон спокойно');
+  const fx=[],fy=[],ratios=[];
+  for(let i=1;i<frames.length;i++){const fl=blockFlow(frames[i-1],frames[i]);
+    fx.push(fl.length?median(fl.map(f=>f.u)):0);fy.push(fl.length?median(fl.map(f=>f.v)):0);
+    if(fl.length>=8){const r=affineResidual(fl);if(r&&r.mag>1.2)ratios.push(r.res/r.mag)}}
+  const moved=mean(fx.map(Math.abs))+mean(fy.map(Math.abs));
+  const g=gy.slice(1);
+  if(mot.count-c0<5)add('gyro','Движение в кадре = движение телефона','na','Датчики движения закрыты для страницы (на iPhone нужно разрешение).',2);
+  else if(moved<.4)add('gyro','Движение в кадре = движение телефона','unclear','В кадре почти нет движения — повторите и ведите телефон заметнее.',2);
+  else{const r=Math.max(Math.abs(corr(fx,g.map(x=>x[2]))),Math.abs(corr(fx,g.map(x=>x[0]))),Math.abs(corr(fy,g.map(x=>x[1]))));raw.gyroCorr=+r.toFixed(3);
+    add('gyro','Движение в кадре = движение телефона',r>.5?'pass':r>.3?'unclear':'fail',`Совпадение ${(r*100).toFixed(0)}%. Подтверждает живую камеру, а не подставленное видео.`,2)}
+  raw.parallax=ratios.map(x=>+x.toFixed(3));
+  if(ratios.length<4)add('parallax','Объём сцены (параллакс)','unclear','Мало движения или однородная сцена. Нужен сдвиг вбок и предметы на разном расстоянии.',2);
+  else{const m=median(ratios);raw.parallaxMedian=+m.toFixed(3);
+    add('parallax','Объём сцены (параллакс)',m>.22?'pass':m<.12?'fail':'unclear',m>.22?`Ближние и дальние участки смещаются по-разному (${m.toFixed(2)}): сцена объёмная.`:m<.12?`Весь кадр смещается как одна плоскость (${m.toFixed(2)}): так ведёт себя экран.`:`Промежуточный результат (${m.toFixed(2)}). Экспериментальная проверка.`,2)}
+}
+
+/* 3. Полосы мерцания */
+function dftPeak(p){const n=p.length;let best=0,bk=0;const pw=[];for(let k=4;k<=60;k++){let re=0,im=0;for(let i=0;i<n;i++){const a=2*Math.PI*k*i/n;re+=p[i]*Math.cos(a);im-=p[i]*Math.sin(a)}const v=re*re+im*im;pw.push(v);if(v>best){best=v;bk=k}}
+  return{k:bk,ratio:best/(median(pw)||1e-9)}}
+function detrend(r,w=10){return r.map((v,i)=>{let s=0,c=0;for(let j=Math.max(0,i-w);j<=Math.min(r.length-1,i+w);j++){s+=r[j];c++}return v-s/c})}
+async function stepBanding(){
+  step('3 · мерцание');
+  const caps=track.getCapabilities?track.getCapabilities():{};let manual=false;
+  if(caps.exposureMode&&caps.exposureMode.includes('manual')&&caps.exposureTime){try{await track.applyConstraints({advanced:[{exposureMode:'manual',exposureTime:Math.max(caps.exposureTime.min,5)}]});manual=true;await sleep(400)}catch(e){}}
+  const profs=[];for(let i=0;i<10;i++){const f=grab(video,48,240);const rows=[];for(let y=0;y<240;y++){let s=0;for(let x=0;x<48;x++)s+=f.g[y*48+x];rows.push(s/48)}profs.push(detrend(rows));await sleep(45)}
+  if(manual){try{await track.applyConstraints({advanced:[{exposureMode:'continuous'}]})}catch(e){}}
+  let hits=0;const rs=[];for(let i=1;i<profs.length;i++){const d=profs[i].map((v,j)=>v-profs[i-1][j]);const pk=dftPeak(d);rs.push(+pk.ratio.toFixed(1));if(pk.ratio>14)hits++}
+  raw.banding={manualExposure:manual,ratios:rs};
+  add('banding','Бегущие полосы мерцания',hits>=5?'fail':hits>=3?'unclear':'pass',(hits>=5?'Видны бегущие полосы: так снимается экран (или мерцающая лампа). ':'Бегущих полос нет. ')+(manual?'Выдержка короткая, проверка сильная.':'Выдержку браузер выбрал сам, проверка мягкая.'),1);
+}
+
+/* 4. Фронтальная камера */
+async function stepFront(){
+  step('4 · фронтальная камера');hint('Смотрите на экран телефона');
+  let fs=null,simul=false;const fv=document.createElement('video');fv.playsInline=true;fv.muted=true;
+  try{fs=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});fv.srcObject=fs;await fv.play();await sleep(700);simul=track.readyState==='live'&&!track.muted}
+  catch(e){try{stream.getTracks().forEach(t=>t.stop());fs=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});fv.srcObject=fs;await fv.play();await sleep(700)}catch(e2){}}
+  add('dual','Две камеры одновременно',simul?'pass':'na',simul?'Основная и фронтальная работают вместе.':'Телефон отдаёт браузеру одну камеру за раз (в приложении — обе).',1);
+  if(!fs){add('light2','Свет спереди и сзади из одной комнаты','na','Фронтальная камера недоступна.',1);return}
+  const rgbs=[];for(let i=0;i<5;i++){rgbs.push(grab(fv,64,48).rgb);await sleep(60)}
+  fs.getTracks().forEach(t=>t.stop());
+  const F=[0,1,2].map(k=>mean(rgbs.map(x=>x[k]))),Rr=raw.rearRGB||[1,1,1];raw.frontRGB=F.map(x=>+x.toFixed(1));
+  const wf=(F[0]+1)/(F[2]+1),wr=(Rr[0]+1)/(Rr[2]+1),q=wf/wr;raw.warmthRatio=+q.toFixed(2);
+  add('light2','Свет спереди и сзади из одной комнаты',q>.65&&q<1.55?'pass':q<.5||q>2?'fail':'unclear',`Оттенок света спереди/сзади: ${q.toFixed(2)} (1.0 — одинаковый). Учтите: лицо подсвечивает сам экран телефона.`,1);
+}
+
+/* 5. Ультразвуковое эхо */
+async function stepEcho(actx){
+  step('5 · эхо');
+  if(!actx){add('echo','Эхо от предметов вокруг','na','Звук недоступен.',.5);return}
+  let ms;try{ms=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){add('echo','Эхо от предметов вокруг','na','Нет доступа к микрофону.',.5);return}
+  hint('Короткий тихий щелчок — слушаю эхо');
+  await actx.resume();const sr=actx.sampleRate;const src=actx.createMediaStreamSource(ms);const proc=actx.createScriptProcessor(4096,1,1);const buf=[];
+  proc.onaudioprocess=e=>buf.push(new Float32Array(e.inputBuffer.getChannelData(0)));src.connect(proc);proc.connect(actx.destination);
+  await sleep(300);
+  const dur=.02,N=Math.floor(sr*dur),ab=actx.createBuffer(1,N,sr),d=ab.getChannelData(0),f0=17500,f1=20500;
+  for(let i=0;i<N;i++){const t=i/sr;d[i]=.9*(.5-.5*Math.cos(2*Math.PI*i/(N-1)))*Math.sin(2*Math.PI*(f0*t+(f1-f0)*t*t/(2*dur)))}
+  for(let k=0;k<3;k++){const bsn=actx.createBufferSource();bsn.buffer=ab;bsn.connect(actx.destination);bsn.start(actx.currentTime+.05+k*.15)}
+  await sleep(800);src.disconnect();proc.disconnect();ms.getTracks().forEach(t=>t.stop());
+  const len=buf.reduce((a,b)=>a+b.length,0),x=new Float32Array(len);let o=0;for(const b of buf){x.set(b,o);o+=b.length}
+  const y=new Float32Array(Math.max(0,len-N));for(let j=0;j<y.length;j++){let s=0;for(let i=0;i<N;i++)s+=x[j+i]*d[i];y[j]=Math.abs(s)}
+  let j0=0,mx=0;for(let j=0;j<y.length;j++)if(y[j]>mx){mx=y[j];j0=j}
+  const floor=median(Array.from(y.filter((_,i)=>i%7===0)))||1e-9;const snr=mx/floor;raw.echoSNR=+snr.toFixed(1);
+  if(snr<8){add('echo','Эхо от предметов вокруг','unclear','Динамик или микрофон срезают ультразвук на этом телефоне.',.5);return}
+  const a=j0+Math.round(.0012*sr),b=Math.min(y.length-1,j0+Math.round(.03*sr));const echoes=[];
+  for(let j=a+1;j<b;j++)if(y[j]>.12*mx&&y[j]>=y[j-1]&&y[j]>=y[j+1]){if(!echoes.length||j-echoes[echoes.length-1]>sr*.0008)echoes.push(j)}
+  raw.echoes=echoes.map(j=>+((j-j0)/sr*343/2*100).toFixed(0));
+  add('echo','Эхо от предметов вокруг',echoes.length?'pass':'unclear',echoes.length?`Отражений: ${echoes.length}, ближайшее ≈ ${raw.echoes[0]} см. Вокруг телефона настоящее пространство.`:'Эхо слабое: открытое место или тихий динамик.',.5);
+}
+
+/* 6. Место, солнце, компас */
+function sunPos(lat,lon,dt){const rad=Math.PI/180,n=dt.getTime()/86400000+2440587.5-2451545;
+  const L=(280.46+.9856474*n)%360,g=((357.528+.9856003*n)%360)*rad,lam=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*rad,eps=(23.439-4e-7*n)*rad;
+  const ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam)),dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  const gmst=((18.697374558+24.06570982441908*n)%24+24)%24,ha=(gmst*15+lon)*rad-ra,la=lat*rad;
+  const el=Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha));
+  const az=Math.atan2(-Math.sin(ha),Math.tan(dec)*Math.cos(la)-Math.sin(la)*Math.cos(ha));
+  return{az:(az/rad+360)%360,el:el/rad}}
+async function stepGeo(geoP){
+  step('6 · место и солнце');const p=await geoP;
+  if(!p){add('geo','Место съёмки','na','Геолокация недоступна или запрещена.',.5);return}
+  const{latitude:la,longitude:lo,accuracy:ac}=p.coords;raw.geo={lat:+la.toFixed(5),lon:+lo.toFixed(5),acc:Math.round(ac)};
+  add('geo','Место съёмки',ac<100?'pass':'unclear',`${la.toFixed(4)}, ${lo.toFixed(4)} · точность ±${Math.round(ac)} м`,.5);
+  const s=sunPos(la,lo,new Date());raw.sun={az:+s.az.toFixed(1),el:+s.el.toFixed(1),heading:heading==null?null:+heading.toFixed(0)};
+  add('sun','Солнце и компас','info',s.el>0?`Солнце: азимут ${s.az.toFixed(0)}°, высота ${s.el.toFixed(0)}°. Телефон смотрит ≈ ${heading==null?'?':heading.toFixed(0)+'°'}. В приложении сверю с тенями в кадре.`:`Солнце за горизонтом (${s.el.toFixed(0)}°): ночью эта проверка ждёт рассвета.`,0);
+}
+
+/* 7. Датчик освещённости */
+async function stepAmbient(){
+  step('7 · датчик освещённости');
+  if(!('AmbientLightSensor' in window)){add('lux','Яркость комнаты = яркость кадра','na','Датчик освещённости открыт только приложениям.',1);return}
+  try{const s=new AmbientLightSensor();let lux=null;s.onreading=()=>lux=s.illuminance;s.start();await sleep(1500);s.stop();
+    if(lux==null)throw 0;const rm=mean(raw.rearRGB||[0]);raw.lux=lux;
+    const bad=lux<15&&rm>140;add('lux','Яркость комнаты = яркость кадра',bad?'fail':'pass',`Комната ${lux.toFixed(0)} лк, кадр ${rm.toFixed(0)}/255.`+(bad?' Тёмная комната и яркий кадр — так выглядит экран.':''),1)}
+  catch(e){add('lux','Яркость комнаты = яркость кадра','na','Датчик есть, но браузер его закрыл.',1)}
+}
+
+/* 8. Подпись */
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('hanis',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function getKey(){const gen=()=>crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+  try{const db=await idb();const got=await new Promise(r=>{const q=db.transaction('k').objectStore('k').get('kp');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)});
+    if(got)return got;const kp=await gen();await new Promise(r=>{const t=db.transaction('k','readwrite');t.objectStore('k').put(kp,'kp');t.oncomplete=r;t.onerror=r});return kp}catch(e){return gen()}}
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function stepSign(){
+  step('8 · подпись');
+  try{const kp=await getKey();const nonce=hex(crypto.getRandomValues(new Uint8Array(16)));
+    const payload={nonce,time:new Date().toISOString(),checks:checks.map(({id,status})=>({id,status})),raw:{...raw,snapshot:undefined}};
+    const js=new TextEncoder().encode(JSON.stringify(payload)),snap=raw.snapshot||new Uint8Array();const all=new Uint8Array(snap.length+js.length);all.set(snap);all.set(js,snap.length);
+    const h=await crypto.subtle.digest('SHA-256',all);const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},kp.privateKey,h);
+    const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},kp.publicKey,sig,h);
+    const fp=hex(await crypto.subtle.digest('SHA-256',await crypto.subtle.exportKey('spki',kp.publicKey))).slice(0,16);
+    raw.signature={nonce,hash:hex(h),sig:hex(sig),keyFingerprint:fp,verified:ok};
+    add('sign','Подпись записи',ok?'pass':'fail',`Отпечаток ключа ${fp}, код ${nonce.slice(0,8)}…, проверка подписи: ${ok?'верна':'ошибка'}. Ключ хранится в браузере; в приложении — в защищённом чипе.`,1)}
+  catch(e){add('sign','Подпись записи','na','WebCrypto недоступен: '+e.message,1)}
+}
+
+function finish(ms){
+  step('готово');hint('Проверка завершена');
+  let s=0,w=0;for(const c of checks){if(c.status==='na'||c.status==='info')continue;w+=c.weight;s+=c.weight*(c.status==='pass'?1:c.status==='unclear'?.5:0)}
+  const pct=w?Math.round(100*s/w):0;const lbl=pct>=75?'высокое доверие':pct>=50?'среднее доверие':'низкое доверие';
+  const el=$('#score');el.style.display='block';el.innerHTML=`<b style="color:${pct>=75?'var(--ok)':pct>=50?'var(--mid)':'var(--bad)'}">${pct}%</b>${lbl}<br><small>по ${checks.filter(c=>c.status!=='na'&&c.status!=='info').length} доступным проверкам · ${(ms/1000).toFixed(1)} с</small>`;
+  raw.score=pct;$('#after').hidden=false;$('#go').disabled=false;$('#go').textContent='Проверить ещё раз';
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  el.scrollIntoView({behavior:'smooth'});
+}
+$('#dl').onclick=()=>{const rep={ua:navigator.userAgent,checks,raw:{...raw,snapshot:undefined}};const b=new Blob([JSON.stringify(rep,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='hanis-report.json';a.click()};
+
+$('#go').onclick=async()=>{
+  $('#go').disabled=true;checks.length=0;$('#list').innerHTML='';$('#score').style.display='none';$('#after').hidden=true;for(const k in raw)delete raw[k];
+  const t0=performance.now();let actx=null;try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
+  try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}
+  try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
+  const geoP=getGeo();
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})}
+  catch(e){hint('Нет доступа к камере: '+e.message);$('#go').disabled=false;return}
+  track=stream.getVideoTracks()[0];video.srcObject=stream;await video.play();await sleep(900);
+  const steps=[stepFlash,stepMove,stepBanding,stepFront,()=>stepEcho(actx),()=>stepGeo(geoP),stepAmbient,stepSign];
+  for(const f of steps){try{await f()}catch(e){add('err','Сбой шага','na',String(e&&e.message||e),0)}}
+  finish(performance.now()-t0);
+};
+</script>
+</body>
+</html>
