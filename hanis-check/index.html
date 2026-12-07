@@ -30,12 +30,16 @@ li .d{color:var(--mut);font-size:13px}
 h2{font-size:15px;margin:20px 0 4px;color:var(--mut);font-weight:600}
 .native li{grid-template-columns:1fr}
 small{color:var(--mut)}
+.camrow{display:flex;gap:8px;margin-top:12px}
+.camrow select{flex:1;min-width:0;padding:12px;border-radius:12px;background:var(--card);color:var(--tx);border:1px solid var(--line);font-size:15px}
+.camrow button{width:auto;margin:0;padding:12px 14px;font-size:14px;white-space:nowrap}
 </style>
 </head>
 <body>
 <h1>HANIS</h1>
 <p class="sub">Демо проверки: снято вживую или снят экран. Всё считается на телефоне, ничего не отправляется.</p>
 <div id="stage"><video id="v" playsinline muted autoplay></video><div id="stepname">готов</div><div id="hint">Нажмите «Начать». Займёт ~15 секунд.</div></div>
+<div class="camrow"><select id="cam"><option value="">Камера: авто (основная)</option></select><button id="camload" class="ghost">Показать камеры</button></div>
 <button id="go">Начать проверку</button>
 <div id="score"></div>
 <ul id="list"></ul>
@@ -289,15 +293,31 @@ function finish(ms){
 $('#dl').onclick=()=>{const rep={ua:navigator.userAgent,checks,raw:{...raw,snapshot:undefined}};const b=new Blob([JSON.stringify(rep,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='hanis-report.json';a.click()};
 
+/* выбор камеры */
+function camConstraints(){const id=$('#cam').value;
+  return{video:id?{deviceId:{exact:id},width:{ideal:1280},height:{ideal:720}}:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false}}
+async function openCam(){if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia(camConstraints());track=stream.getVideoTracks()[0];video.srcObject=stream;await video.play()}
+async function listCams(){const sel=$('#cam'),keep=sel.value;
+  const cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+  sel.innerHTML='<option value="">Камера: авто (основная)</option>';
+  cams.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Камера '+(i+1));sel.appendChild(o)});
+  if([...sel.options].some(o=>o.value===keep))sel.value=keep;
+  else if(track){const cur=track.getSettings().deviceId;if([...sel.options].some(o=>o.value===cur)&&keep)sel.value=cur}
+  $('#camload').textContent=cams.length+' кам.';return cams}
+$('#camload').onclick=async()=>{try{await openCam();await listCams();hint('Выберите камеру в списке — превью переключится')}catch(e){hint('Нет доступа к камере: '+e.message)}};
+$('#cam').onchange=async()=>{if($('#go').disabled)return;try{await openCam();hint('Камера: '+(track.label||'выбрана'))}catch(e){hint('Эта камера не открылась: '+e.message)}};
+
 $('#go').onclick=async()=>{
   $('#go').disabled=true;checks.length=0;$('#list').innerHTML='';$('#score').style.display='none';$('#after').hidden=true;for(const k in raw)delete raw[k];
   const t0=performance.now();let actx=null;try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
   try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}
   try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
   const geoP=getGeo();
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})}
+  try{await openCam()}
   catch(e){hint('Нет доступа к камере: '+e.message);$('#go').disabled=false;return}
-  track=stream.getVideoTracks()[0];video.srcObject=stream;await video.play();await sleep(900);
+  raw.camera=track.label||'авто';
+  await listCams();await sleep(900);
   const steps=[stepFlash,stepMove,stepBanding,stepFront,()=>stepEcho(actx),()=>stepGeo(geoP),stepAmbient,stepSign];
   for(const f of steps){try{await f()}catch(e){add('err','Сбой шага','na',String(e&&e.message||e),0)}}
   finish(performance.now()-t0);
