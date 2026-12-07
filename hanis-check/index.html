@@ -120,14 +120,19 @@ async function stepFlash(){
   const glob=samples.map(s=>mean(s.g));
   let bestL=0,bestR=-2;for(let L=0;L<=7;L++){const r=corr(glob.slice(L),c.slice(0,n-L));if(r>bestR){bestR=r;bestL=L}}
   const L=bestL,cc=c.slice(0,n-L);
-  const amps=[],resp=[];
+  const amps=[],resp=[],bases=[];
   for(const ser of blocks){const s=ser.slice(L);const on=[],off=[];s.forEach((v,i)=>(cc[i]?on:off).push(v));
-    const amp=mean(on)-mean(off);const r=corr(s,cc);amps.push(amp);resp.push(r>.4&&amp>1.5)}
+    const amp=mean(on)-mean(off);const r=corr(s,cc);amps.push(amp);bases.push(mean(off));resp.push(r>.4&&amp>1.5)}
+  /* светящаяся область: яркая сама по себе, а на фонарик не светлеет (или темнеет из-за автоэкспозиции) */
+  const respAmps=amps.filter((a,i)=>resp[i]);const medResp=respAmps.length?median(respAmps):0;
+  const emit=amps.map((a,i)=>!resp[i]&&bases[i]>45&&medResp>3&&a<.3*medResp);
+  const emitN=emit.filter(Boolean).length;raw.flashEmitBlocks=emitN;
   const offRGB=[0,1,2].map(k=>mean(samples.filter(s=>!s.b).map(s=>s.rgb[k])));raw.rearRGB=offRGB;
   const frac=resp.filter(Boolean).length/resp.length;const sorted=[...amps].sort((a,b)=>a-b);const med=sorted[sorted.length>>1],mx=sorted[sorted.length-1];
   const glare=mx>6&&med<1.5&&mx>5*Math.max(med,.3);
   raw.flash={r:+bestR.toFixed(3),lagSamples:L,respondingBlocks:+frac.toFixed(2),medAmp:+med.toFixed(2),maxAmp:+mx.toFixed(2),glare};
-  if(glare)add('flash','Отклик сцены на код фонариком','fail',`Свет вернулся одним ярким пятном (×${(mx/Math.max(med,.3)).toFixed(0)} к остальному кадру): так отражает плоское стекло экрана.`,2);
+  if(emitN>=2&&emitN<=20){add('flash','Отклик сцены на код фонариком','fail',`Предметы вокруг ответили на свет, а светящаяся область в ${emitN} участках кадра — нет: она светит сама. Так выглядит экран (или лампа, окно).`,2);checks[checks.length-1].screen=true}
+  else if(glare)add('flash','Отклик сцены на код фонариком','fail',`Свет вернулся одним ярким пятном (×${(mx/Math.max(med,.3)).toFixed(0)} к остальному кадру): так отражает плоское стекло экрана.`,2),checks[checks.length-1].screen=true;
   else if(bestR>.5&&frac>=.3)add('flash','Отклик сцены на код фонариком','pass',`Сцена ответила на код ${raw.flashCode}: совпадение ${(bestR*100).toFixed(0)}%, откликнулось ${(frac*100).toFixed(0)}% участков кадра.`,2);
   else if(bestR<.25)add('flash','Отклик сцены на код фонариком','unclear','Отклика почти нет: сцена далеко или вокруг очень светло. Экран вдали выглядит так же, поэтому решают другие проверки.',2);
   else add('flash','Отклик сцены на код фонариком','unclear',`Слабый отклик: совпадение ${(bestR*100).toFixed(0)}%, участков ${(frac*100).toFixed(0)}%.`,2);
@@ -158,6 +163,24 @@ function affineResidual(fl){
   let e=0,mag=0;for(const f of fl){const pu=a[0]+a[1]*f.x+a[2]*f.y,pv=b[0]+b[1]*f.x+b[2]*f.y;e+=(f.u-pu)**2+(f.v-pv)**2;mag+=Math.hypot(f.u,f.v)}
   return{res:Math.sqrt(e/fl.length),mag:mag/fl.length}}
 
+/* плоскость в перспективе (гомография): насколько весь поток объясняется одной плоскостью */
+function gaussSolve(A,b){const n=b.length;const M=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-10)return null;[M[c],M[p]]=[M[p],M[c]];
+    for(let r=0;r<n;r++){if(r===c)continue;const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}
+  return M.map((r,i)=>r[n]/r[i])}
+function homographyResidual(fl){
+  const cx=W/2,cy=H/2,s=W/2,rows=[],rhs=[];
+  for(const f of fl){const x=(f.x-cx)/s,y=(f.y-cy)/s,X=(f.x+f.u-cx)/s,Y=(f.y+f.v-cy)/s;
+    rows.push([x,y,1,0,0,0,-x*X,-y*X]);rhs.push(X);rows.push([0,0,0,x,y,1,-x*Y,-y*Y]);rhs.push(Y)}
+  const A=Array.from({length:8},()=>new Array(8).fill(0)),b=new Array(8).fill(0);
+  rows.forEach((r,k)=>{for(let i=0;i<8;i++){b[i]+=r[i]*rhs[k];for(let j=0;j<8;j++)A[i][j]+=r[i]*r[j]}});
+  for(let i=0;i<8;i++)A[i][i]+=1e-6;
+  const h=gaussSolve(A,b);if(!h)return null;
+  let e=0,mag=0;for(const f of fl){const x=(f.x-cx)/s,y=(f.y-cy)/s,d=h[6]*x+h[7]*y+1;
+    const px=(h[0]*x+h[1]*y+h[2])/d*s+cx,py=(h[3]*x+h[4]*y+h[5])/d*s+cy;
+    e+=(f.x+f.u-px)**2+(f.y+f.v-py)**2;mag+=Math.hypot(f.u,f.v)}
+  return{res:Math.sqrt(e/fl.length),mag:mag/fl.length}}
+
 /* 2. Движение: гироскоп и параллакс */
 async function stepMove(){
   step('2 · движение');
@@ -168,7 +191,7 @@ async function stepMove(){
   const fx=[],fy=[],ratios=[];
   for(let i=1;i<frames.length;i++){const fl=blockFlow(frames[i-1],frames[i]);
     fx.push(fl.length?median(fl.map(f=>f.u)):0);fy.push(fl.length?median(fl.map(f=>f.v)):0);
-    if(fl.length>=8){const r=affineResidual(fl);if(r&&r.mag>1.2)ratios.push(r.res/r.mag)}}
+    if(fl.length>=11){const r=homographyResidual(fl);if(r&&r.mag>1.2)ratios.push(r.res/r.mag)}}
   const moved=mean(fx.map(Math.abs))+mean(fy.map(Math.abs));
   const g=gy.slice(1);
   if(mot.count-c0<5)add('gyro','Движение в кадре = движение телефона','na','Датчики движения закрыты для страницы (на iPhone нужно разрешение).',2);
@@ -178,7 +201,7 @@ async function stepMove(){
   raw.parallax=ratios.map(x=>+x.toFixed(3));
   if(ratios.length<4)add('parallax','Объём сцены (параллакс)','unclear','Мало движения или однородная сцена. Нужен сдвиг вбок и предметы на разном расстоянии.',2);
   else{const m=median(ratios);raw.parallaxMedian=+m.toFixed(3);
-    add('parallax','Объём сцены (параллакс)',m>.22?'pass':m<.12?'fail':'unclear',m>.22?`Ближние и дальние участки смещаются по-разному (${m.toFixed(2)}): сцена объёмная.`:m<.12?`Весь кадр смещается как одна плоскость (${m.toFixed(2)}): так ведёт себя экран.`:`Промежуточный результат (${m.toFixed(2)}). Экспериментальная проверка.`,2)}
+    add('parallax','Объём сцены (параллакс)',m>.2?'pass':m<.1?'fail':'unclear',m>.2?`Ближние и дальние участки смещаются по-разному (${m.toFixed(2)}): сцена объёмная.`:m<.12?`Весь кадр смещается как одна плоскость (${m.toFixed(2)}): так ведёт себя экран.`:`Промежуточный результат (${m.toFixed(2)}). Экспериментальная проверка.`,2);if(m<.1)checks[checks.length-1].screen=true}
 }
 
 /* 3. Полосы мерцания */
@@ -189,11 +212,18 @@ async function stepBanding(){
   step('3 · мерцание');
   const caps=track.getCapabilities?track.getCapabilities():{};let manual=false;
   if(caps.exposureMode&&caps.exposureMode.includes('manual')&&caps.exposureTime){try{await track.applyConstraints({advanced:[{exposureMode:'manual',exposureTime:Math.max(caps.exposureTime.min,5)}]});manual=true;await sleep(400)}catch(e){}}
-  const profs=[];for(let i=0;i<10;i++){const f=grab(video,48,240);const rows=[];for(let y=0;y<240;y++){let s=0;for(let x=0;x<48;x++)s+=f.g[y*48+x];rows.push(s/48)}profs.push(detrend(rows));await sleep(45)}
+  /* три вертикальные полосы кадра: лампа мерцает во всём кадре, экран — только в своей части */
+  const profs=[[],[],[]];for(let i=0;i<10;i++){const f=grab(video,48,240);
+    for(let st=0;st<3;st++){const rows=[];for(let y=0;y<240;y++){let s=0;for(let x=st*16;x<st*16+16;x++)s+=f.g[y*48+x];rows.push(s/16)}profs[st].push(detrend(rows))}await sleep(45)}
   if(manual){try{await track.applyConstraints({advanced:[{exposureMode:'continuous'}]})}catch(e){}}
-  let hits=0;const rs=[];for(let i=1;i<profs.length;i++){const d=profs[i].map((v,j)=>v-profs[i-1][j]);const pk=dftPeak(d);rs.push(+pk.ratio.toFixed(1));if(pk.ratio>14)hits++}
-  raw.banding={manualExposure:manual,ratios:rs};
-  add('banding','Бегущие полосы мерцания',hits>=5?'fail':hits>=3?'unclear':'pass',(hits>=5?'Видны бегущие полосы: так снимается экран (или мерцающая лампа). ':'Бегущих полос нет. ')+(manual?'Выдержка короткая, проверка сильная.':'Выдержку браузер выбрал сам, проверка мягкая.'),1);
+  const hits=[0,0,0],rs=[[],[],[]];
+  for(let st=0;st<3;st++)for(let i=1;i<10;i++){const d=profs[st][i].map((v,j)=>v-profs[st][i-1][j]);const pk=dftPeak(d);rs[st].push(+pk.ratio.toFixed(1));if(pk.ratio>14)hits[st]++}
+  const on=hits.map(h=>h>=5),nOn=on.filter(Boolean).length,local=nOn>=1&&nOn<3&&Math.max(...hits)-Math.min(...hits)>=3;
+  raw.banding={manualExposure:manual,hitsLeftMidRight:hits,ratios:rs};
+  const tail=manual?' Выдержка короткая, проверка сильная.':' Выдержку браузер выбрал сам, проверка мягкая.';
+  if(local){add('banding','Бегущие полосы мерцания','fail','Полосы бегут только в части кадра: там мерцает экран.'+tail,2);checks[checks.length-1].screen=true}
+  else if(nOn===3)add('banding','Бегущие полосы мерцания','unclear','Мерцает весь кадр ровно: скорее светодиодная лампа в комнате, чем экран.'+tail,2);
+  else add('banding','Бегущие полосы мерцания','pass','Бегущих полос нет.'+tail,2);
 }
 
 /* 4. Фронтальная камера */
@@ -284,7 +314,11 @@ async function stepSign(){
 function finish(ms){
   step('готово');hint('Проверка завершена');
   let s=0,w=0;for(const c of checks){if(c.status==='na'||c.status==='info')continue;w+=c.weight;s+=c.weight*(c.status==='pass'?1:c.status==='unclear'?.5:0)}
-  const pct=w?Math.round(100*s/w):0;const lbl=pct>=75?'высокое доверие':pct>=50?'среднее доверие':'низкое доверие';
+  let pct=w?Math.round(100*s/w):0;
+  /* признаки экрана ограничивают итог сверху: один — до 55%, два и больше — до 25% */
+  const scr=checks.filter(c=>c.screen&&c.status==='fail').length;raw.screenSignals=scr;
+  if(scr>=2)pct=Math.min(pct,25);else if(scr===1)pct=Math.min(pct,55);
+  const lbl=(pct>=75?'высокое доверие':pct>=50?'среднее доверие':'низкое доверие')+(scr?` · признаков экрана: ${scr}`:'');
   const el=$('#score');el.style.display='block';el.innerHTML=`<b style="color:${pct>=75?'var(--ok)':pct>=50?'var(--mid)':'var(--bad)'}">${pct}%</b>${lbl}<br><small>по ${checks.filter(c=>c.status!=='na'&&c.status!=='info').length} доступным проверкам · ${(ms/1000).toFixed(1)} с</small>`;
   raw.score=pct;$('#after').hidden=false;$('#go').disabled=false;$('#go').textContent='Проверить ещё раз';
   if(stream)stream.getTracks().forEach(t=>t.stop());
