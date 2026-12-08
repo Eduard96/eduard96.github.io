@@ -144,6 +144,7 @@ final class Probes {
         try {
             WifiManager wm = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             wm.startScan();
+            Thread.sleep(2500);
             List<ScanResult> rs = wm.getScanResults();
             for (int i = 0; i < rs.size(); i++) {
                 ScanResult r = rs.get(i);
@@ -229,12 +230,12 @@ final class Probes {
             StringBuilder ech = new StringBuilder();
             int a = j0 + (int) (0.0012 * sr), b = Math.min(m - 2, j0 + (int) (0.03 * sr)), lastE = -9999, cnt = 0;
             for (int j = a + 1; j < b; j++)
-                if (y[j] > 0.12 * mx && y[j] >= y[j - 1] && y[j] >= y[j + 1] && j - lastE > sr * 0.0008) {
+                if (y[j] > Math.max(0.12 * mx, 6 * floor) && y[j] >= y[j - 1] && y[j] >= y[j + 1] && j - lastE > sr * 0.0008) {
                     ech.append(cnt > 0 ? "," : "").append(String.format(Locale.US, "%.0f", (j - j0) / (double) sr * 343 / 2 * 100));
                     lastE = j;
                     cnt++;
                 }
-            return String.format(Locale.US, "{\"status\":\"%s\",\"snr\":%.1f,\"echo_cm\":[%s]}", snr < 8 ? "weak_ultrasound" : "ok", snr, ech);
+            return String.format(Locale.US, "{\"status\":\"%s\",\"snr\":%.1f,\"echo_cm\":[%s]}", snr < 8 ? "weak_ultrasound" : cnt > 10 ? "noisy" : "ok", snr, ech);
         } catch (Exception e) {
             return "{\"status\":\"error\",\"error\":\"" + Util.esc(e.toString()) + "\"}";
         } finally {

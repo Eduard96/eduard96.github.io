@@ -31,7 +31,7 @@ import java.util.Locale;
 final class Prover {
     private Prover() {}
 
-    static final String[] SKIP = {"manifest.json", "manifest.sig", "attestation.pem", "proof.txt", "video.c2pa.mp4"};
+    static final String[] SKIP = {"manifest.json", "manifest.sig", "attestation.pem", "proof.txt", "video.c2pa.mp4", "c2pa_chain.pem"};
 
     /** Собирает манифест по всем файлам папки, подписывает. Возвращает строку-итог для показа. */
     static String sign(File dir, String extraJson) {
@@ -73,8 +73,10 @@ final class Prover {
             File video = new File(dir, "video.mp4");
             if (video.exists()) {
                 try {
-                    summary += "\n" + C2paSign.sign(video, new File(dir, "video.c2pa.mp4"), alias, pem.toString(), "HANIS " + dir.getName());
+                    summary += "\n" + C2paSign.sign(video, new File(dir, "video.c2pa.mp4"), alias, new File(dir.getParentFile().getParentFile(), "hanis_device_ca.der"), "HANIS " + dir.getName());
                 } catch (Throwable t) {
+                    //noinspection ResultOfMethodCallIgnored
+                    new File(dir, "video.c2pa.mp4").delete();
                     summary += "\nC2PA не встроен: " + t.getClass().getSimpleName() + " " + t.getMessage();
                 }
             }

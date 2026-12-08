@@ -516,13 +516,14 @@ public class CaptureActivity extends Activity {
             int a = echo.indexOf("echo_cm\":[") + 10, b = echo.indexOf(']', a);
             String list = echo.substring(a, b);
             results.add(Analyzer.line(list.isEmpty() ? "warn" : "ok", "Ультразвуковое эхо", list.isEmpty() ? "эхо слабое: открытое место или тихий динамик" : "отражения на расстояниях " + list + " см: вокруг настоящее пространство"));
-        } else results.add(Analyzer.line("na", "Ультразвуковое эхо", "динамик/микрофон не передают ультразвук: " + echo));
+        } else if (echo.contains("\"noisy\"")) results.add(Analyzer.line("warn", "Ультразвуковое эхо", "слишком много пиков — это помехи, а не отражения; результат ненадёжен"));
+        else results.add(Analyzer.line("na", "Ультразвуковое эхо", "динамик/микрофон не передают ультразвук: " + echo));
 
         say("Проверки · радиосреда…");
         String radio = Probes.radioJson(this);
         Util.writeText(new File(dir, "checks/radio.json"), radio);
         int wifi = radio.split("\"bssid\"").length - 1, cells = radio.split("CellInfo").length - 1;
-        results.add(Analyzer.line(wifi + cells > 0 ? "ok" : "na", "Радиосреда", wifi + " Wi-Fi-точек и " + cells + " сотовых вышек записано; сервер сверит их с местом"));
+        results.add(Analyzer.line(wifi + cells > 0 ? "ok" : "na", "Радиосреда", wifi + " Wi-Fi-точек и " + cells + " сотовых вышек записано; сервер сверит их с местом" + (wifi == 0 ? ". Wi-Fi-точек 0: включите Wi-Fi (подключаться не нужно)" : "")));
     }
 
     /** Полный кадр JPEG и RAW (DNG) в отдельной сессии. */
