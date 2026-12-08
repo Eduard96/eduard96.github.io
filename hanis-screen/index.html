@@ -161,7 +161,25 @@ async function stepFlashPair(){
   const G=median(gain),gMax=Math.max(...gain),bright=gain.filter(g=>g>.15).length/gain.length;
   const glare=gMax>.3&&gMax>4*Math.max(G,.03)&&bright<.2;
   const fd=track.getSettings().focusDistance;const near=fd!=null&&fd>0&&fd<.5;
-  raw.flashPair={exposureLocked:locked,medianGain:+G.toFixed(3),maxGain:+gMax.toFixed(3),brightShare:+bright.toFixed(2),glare,focusDistance_m:fd??null};
+  /* отражение умножает свет (прибавка ∝ светлоте участка), излучение экрана складывается с вуалью блика (прибавка не зависит от картинки).
+     Ореол блика (верхние 20% по прибавке) убираю из оценки. */
+  /* местное сравнение соседних участков: ореол у соседей почти одинаков, а светлота картинки разная.
+     Живое: светлый сосед прибавил больше в той же пропорции (наклон ≈ средняя прибавка). Экран: прибавка одинакова (наклон ≈ 0). */
+  const delta=off.map((v,i)=>on[i]-v);const mo=off.reduce((a,b)=>a+b,0)/off.length;
+  const spreadOff=Math.sqrt(off.reduce((a,b)=>a+(b-mo)**2,0)/off.length)/Math.max(mo,1);
+  /* прибавка = k·светлота + гладкое пятно ореола (a + bx + cy + dx² + exy + fy²). k/средняя прибавка: живое ≈ 1, экран ≈ 0 */
+  const A=Array.from({length:7},()=>new Array(7).fill(0)),bb=new Array(7).fill(0);
+  for(let by=0;by<6;by++)for(let bx=0;bx<8;bx++){const i=by*8+bx,X=bx/7-.5,Y=by/5-.5;const row=[off[i]/mo,1,X,Y,X*X,X*Y,Y*Y];
+    for(let p=0;p<7;p++){bb[p]+=row[p]*delta[i];for(let q=0;q<7;q++)A[p][q]+=row[p]*row[q]}}
+  for(let p=0;p<7;p++)A[p][p]+=1e-6;
+  const sol=gaussSolve(A,bb);const meanDelta=delta.reduce((a,b)=>a+b,0)/delta.length;
+  const rMul=sol&&meanDelta>0?sol[0]/meanDelta:0;
+  raw.flashPair={exposureLocked:locked,medianGain:+G.toFixed(3),maxGain:+gMax.toFixed(3),brightShare:+bright.toFixed(2),glare,focusDistance_m:fd??null,multiplyCorr:+rMul.toFixed(2),textureSpread:+spreadOff.toFixed(2)};
+  const mulTxt=`\nСвязь прибавки со светлотой участка: ${rMul.toFixed(2)} (живое отражение ≈ 1, экран ≈ 0).`;
+  if(spreadOff>.12&&G>.05){
+    if(rMul>.5&&rMul<2){add('flash','Ответ на наш свет (вспышка)','pass',`Кадр посветлел в среднем на ${(G*100).toFixed(0)}%.`+mulTxt+'\nСвет умножился на светлоту предметов: это отражение живой поверхности.');return}
+    if(rMul<.2){add('flash','Ответ на наш свет (вспышка)','fail',`Кадр посветлел в среднем на ${(G*100).toFixed(0)}%, но одинаково на тёмных и светлых местах картинки.`+mulTxt+'\nСвет лёг сверху вуалью, а не отразился от предметов: картинка светит сама — это экран.',true);return}
+  }
   const lockTxt=locked?'Экспозиция зафиксирована.':'Экспозицию зафиксировать не удалось: камера могла частично «съесть» вспышку.';
   const base=`Кадр посветлел в среднем на ${(G*100).toFixed(0)}%, сильнее всего на ${(gMax*100).toFixed(0)}%; заметно ответило ${(bright*100).toFixed(0)}% кадра. ${lockTxt}`+(fd?` Фокус ≈ ${(fd*100).toFixed(0)} см.`:'');
   if(G>.25)add('flash','Ответ на наш свет (вспышка)','pass',base+'\nСцена отражает наш свет всей площадью: это живая поверхность.');
@@ -264,7 +282,8 @@ function handwriting(bmp,W2,H2,span){
   const hiMid=median(f.map(x=>x.hiMid)),diag=median(f.map(x=>x.diag)),grad=planeSpread(bmp);
   /* пороги предварительные: по одной паре «ткань вживую / та же ткань с экрана» */
   const T={hiMid:.025,diag:.95,grad:.4};
-  const signs=[hiMid<T.hiMid,diag>T.diag,grad>T.grad];const n=signs.filter(Boolean).length;
+  /* порог тонких деталей ставился по псевдоцветной картинке и в живых единицах не годится — отключён до калибровки */
+  const signs=[false,diag>T.diag,grad>T.grad];const n=signs.filter(Boolean).length;
   raw.handwriting={fineDetail:+hiMid.toFixed(4),diagonalToStraight:+diag.toFixed(2),smoothGradient:+grad.toFixed(2),thresholds:T,signs:n};
   const txt=`Тонкие детали: ${hiMid.toFixed(3)} ${signs[0]?'— мало, похоже на потолок резкости экрана':'— есть'} (порог ${T.hiMid}).
 Диагональные штрихи к прямым: ${diag.toFixed(2)} ${signs[1]?'— много, похоже на муар':'— норма'} (порог ${T.diag}).
