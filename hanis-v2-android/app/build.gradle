@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace 'am.hanis.app'
-    compileSdk 34
+    compileSdk 36
     defaultConfig {
         applicationId "am.hanis.app"
         minSdk 29
