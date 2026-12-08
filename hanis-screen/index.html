@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1013">
+<title>HANIS · экран перед камерой?</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1013'/%3E%3Cg stroke='%237fd1b9' stroke-width='2.4'%3E%3Cpath d='M14 18h36M14 26h36M14 34h36M14 42h36'/%3E%3Cpath d='M16 14l32 36M24 14l26 30' stroke='%23e8b86a'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{--bg:#0d1013;--card:#161b20;--line:#252d35;--tx:#e6ebef;--mut:#8b98a5;--ok:#7fd1b9;--bad:#e07a6a;--mid:#e8b86a}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px 14px 40px;max-width:620px}
+h1{font-size:20px;margin:4px 0 2px;letter-spacing:.06em}
+.sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+#stage{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:3/4;border:1px solid var(--line)}
+video{width:100%;height:100%;object-fit:cover;display:block}
+#hint{position:absolute;left:0;right:0;bottom:0;padding:14px;background:linear-gradient(transparent,rgba(0,0,0,.85));font-size:16px;font-weight:600;min-height:48px}
+#stepname{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:20px;font-size:12px;color:var(--ok)}
+#live{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:10px;font:12px/1.4 ui-monospace,monospace;color:var(--mid);text-align:right;white-space:pre}
+#frame{position:absolute;left:50%;top:50%;width:34%;aspect-ratio:1;transform:translate(-50%,-50%);border:1.5px dashed rgba(127,209,185,.7);border-radius:6px;pointer-events:none}
+button{width:100%;margin:14px 0 6px;padding:15px;border:0;border-radius:12px;background:var(--ok);color:#06211a;font-size:16px;font-weight:700}
+button:disabled{opacity:.45}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--tx);font-weight:500}
+.camrow{display:flex;gap:8px;margin-top:12px}
+.camrow select{flex:1;min-width:0;padding:12px;border-radius:12px;background:var(--card);color:var(--tx);border:1px solid var(--line);font-size:15px}
+.camrow button{width:auto;margin:0;padding:12px 14px;font-size:14px;white-space:nowrap}
+#verdict{display:none;text-align:center;margin:16px 0 6px;padding:16px;background:var(--card);border-radius:14px;border:1px solid var(--line);font-size:17px;font-weight:700}
+ul{list-style:none;padding:0;margin:8px 0}
+li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;display:grid;grid-template-columns:26px 1fr;gap:2px 8px}
+li .i{font-size:18px;grid-row:span 2}
+li .n{font-weight:600}
+li .d{color:var(--mut);font-size:13px;white-space:pre-line}
+.pass .i{color:var(--ok)}.fail .i{color:var(--bad)}.unclear .i{color:var(--mid)}.na .i,.info .i{color:var(--mut)}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>HANIS · экран?</h1>
+<p class="sub">Проверка «перед камерой целиком экран»: решётка пикселей (муар) при смене зума и приближении, и потолок яркости экрана. Всё считается на телефоне.</p>
+<div id="stage"><video id="v" playsinline muted autoplay></video><div id="frame"></div><div id="stepname">готов</div><div id="live"></div><div id="hint">Выберите камеру и нажмите «Начать». ~8 секунд.</div></div>
+<div class="camrow"><select id="cam"><option value="">Камера: авто (основная)</option></select><button id="camload" class="ghost">Показать камеры</button></div>
+<button id="go">Начать</button>
+<div id="verdict"></div>
+<ul id="list"></ul>
+<button id="dl" class="ghost" hidden>Скачать отчёт (JSON)</button>
+<p><small>Пунктирная рамка — область, где ищется решётка пикселей (центр кадра в исходном разрешении камеры).</small></p>
+<script>
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const video=$('#v');let stream=null,track=null;const checks=[],raw={};
+const ICON={pass:'✔',fail:'✖',unclear:'◐',na:'—',info:'ℹ'};
+const hint=t=>$('#hint').textContent=t,step=t=>$('#stepname').textContent=t,live=t=>$('#live').textContent=t;
+function add(id,name,status,detail,screen=false){checks.push({id,name,status,detail,screen});
+  const li=document.createElement('li');li.className=status;li.innerHTML=`<span class="i">${ICON[status]}</span><span class="n"></span><span class="d"></span>`;
+  li.querySelector('.n').textContent=name;li.querySelector('.d').textContent=detail;$('#list').appendChild(li)}
+const median=a=>{const b=Float64Array.from(a).sort();return b.length?b[b.length>>1]:0};
+const pct=(a,p)=>{const b=Float64Array.from(a).sort();return b.length?b[Math.min(b.length-1,Math.floor(p*b.length))]:0};
+
+/* ---------- камера ---------- */
+function camConstraints(withZoom){const id=$('#cam').value;
+  const v=id?{deviceId:{exact:id}}:{facingMode:{ideal:'environment'}};v.width={ideal:1920};v.height={ideal:1080};if(withZoom)v.zoom=true;return{video:v,audio:false}}
+async function openCam(){if(stream)stream.getTracks().forEach(t=>t.stop());
+  try{stream=await navigator.mediaDevices.getUserMedia(camConstraints(true))}catch(e){stream=await navigator.mediaDevices.getUserMedia(camConstraints(false))}
+  track=stream.getVideoTracks()[0];video.srcObject=stream;await video.play()}
+async function listCams(){const sel=$('#cam'),keep=sel.value;const cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+  sel.innerHTML='<option value="">Камера: авто (основная)</option>';cams.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Камера '+(i+1));sel.appendChild(o)});
+  if([...sel.options].some(o=>o.value===keep))sel.value=keep;$('#camload').textContent=cams.length+' кам.'}
+$('#camload').onclick=async()=>{try{await openCam();await listCams();hint('Выберите камеру — превью переключится')}catch(e){hint('Нет доступа к камере: '+e.message)}};
+$('#cam').onchange=async()=>{if($('#go').disabled)return;try{await openCam();hint('Камера: '+(track.label||'выбрана'))}catch(e){hint('Камера не открылась: '+e.message)}};
+
+/* ---------- кадры ---------- */
+const cvs={};function ctxOf(w,h){const k=w+'x'+h;if(!cvs[k]){const el=document.createElement('canvas');el.width=w;el.height=h;cvs[k]=el.getContext('2d',{willReadFrequently:true})}return cvs[k]}
+function grabSmall(w=64,h=48){const c=ctxOf(w,h);c.drawImage(video,0,0,w,h);const d=c.getImageData(0,0,w,h).data;const g=new Float64Array(w*h);for(let i=0,j=0;i<d.length;i+=4,j++)g[j]=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];return g}
+const N=256;
+function grabCrop(){const c=ctxOf(N,N);const vw=video.videoWidth,vh=video.videoHeight;const s=Math.min(N,vw,vh);
+  c.drawImage(video,(vw-s)/2,(vh-s)/2,s,s,0,0,N,N);const d=c.getImageData(0,0,N,N).data;const g=new Float64Array(N*N);for(let i=0,j=0;i<d.length;i+=4,j++)g[j]=.299*d[i]+.587*d[i+1]+.114*d[i+2];return g}
+
+/* ---------- БПФ 2D ---------- */
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+  for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const p=i+k,q=p+len/2;
+    const tr=re[q]*cr-im[q]*ci,ti=re[q]*ci+im[q]*cr;re[q]=re[p]-tr;im[q]=im[p]-ti;re[p]+=tr;im[p]+=ti;const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr}}}}
+const hann=Float64Array.from({length:N},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/(N-1)));
+function spectrumPeak(g){let m=0;for(const v of g)m+=v;m/=g.length;
+  const RE=new Float64Array(N*N),IM=new Float64Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)RE[y*N+x]=(g[y*N+x]-m)*hann[x]*hann[y];
+  const r=new Float64Array(N),i=new Float64Array(N);
+  for(let y=0;y<N;y++){for(let x=0;x<N;x++){r[x]=RE[y*N+x];i[x]=IM[y*N+x]}fft(r,i);for(let x=0;x<N;x++){RE[y*N+x]=r[x];IM[y*N+x]=i[x]}}
+  for(let x=0;x<N;x++){for(let y=0;y<N;y++){r[y]=RE[y*N+x];i[y]=IM[y*N+x]}fft(r,i);for(let y=0;y<N;y++){RE[y*N+x]=r[y];IM[y*N+x]=i[y]}}
+  let best=0,bx=0,by=0;const mags=[];
+  for(let ky=-N/2+1;ky<N/2;ky++)for(let kx=0;kx<N/2;kx++){const rr=Math.hypot(kx,ky);if(rr<16)continue;const idx=((ky+N)%N)*N+kx;const mg=Math.hypot(RE[idx],IM[idx]);
+    if((kx+ky)%3===0)mags.push(mg);if(mg>best){best=mg;bx=kx;by=ky}}
+  const med=median(mags)||1e-9;return{f:Math.hypot(bx,by),fx:bx,fy:by,prom:best/med}}
+function avgPeak(list){/* несколько кадров: берём самый выраженный пик */let b=list[0];for(const p of list)if(p.prom>b.prom)b=p;return b}
+const PROM=120; /* выраженность пика: регулярная решётка */
+
+/* ---------- 1. Потолок яркости ---------- */
+const lin=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};
+function sunPos(lat,lon,dt){const rad=Math.PI/180,n=dt.getTime()/86400000+2440587.5-2451545;
+  const L=(280.46+.9856474*n)%360,g=((357.528+.9856003*n)%360)*rad,lam=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*rad,eps=(23.439-4e-7*n)*rad;
+  const ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam)),dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  const gmst=((18.697374558+24.06570982441908*n)%24+24)%24,ha=(gmst*15+lon)*rad-ra,la=lat*rad;
+  return Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha))/rad}
+function getGeo(){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res(p),()=>res(null),{timeout:8000,maximumAge:600000})})}
+async function stepBrightness(geoP){
+  step('1 · яркость');hint('Держите телефон неподвижно');await sleep(700);
+  const caps=track.getCapabilities?track.getCapabilities():{};let st=track.getSettings();let t=null,S=null,src='';
+  if(st.exposureTime&&st.iso){t=st.exposureTime*1e-4;S=st.iso;src='автоэкспозиция камеры'}
+  else if(caps.exposureMode&&caps.exposureMode.includes('manual')&&caps.exposureTime&&caps.iso){
+    /* ставлю известные выдержку и ISO и подбираю так, чтобы яркие места не выбивало в белое */
+    S=caps.iso.min;let et=Math.max(caps.exposureTime.min,Math.min(caps.exposureTime.max,100));
+    for(let k=0;k<6;k++){try{await track.applyConstraints({advanced:[{exposureMode:'manual',iso:S,exposureTime:et}]})}catch(e){break}await sleep(350);
+      const g=grabSmall();if(pct(g,.98)<245||et<=caps.exposureTime.min)break;et=Math.max(caps.exposureTime.min,et/3)}
+    st=track.getSettings();t=(st.exposureTime||et)*1e-4;S=st.iso||S;src='ручная выдержка'}
+  const geo=await geoP;let el=null;if(geo){el=sunPos(geo.coords.latitude,geo.coords.longitude,new Date());raw.sunElevation=+el.toFixed(1)}
+  if(!t||!S){add('lum','Потолок яркости экрана','na','Браузер этого телефона скрывает выдержку и ISO. В приложении они доступны всегда.');try{await track.applyConstraints({advanced:[{exposureMode:'continuous'}]})}catch(e){}return}
+  const F=1.8; /* типичная диафрагма основной камеры телефона */
+  const Lmid=12.5*F*F/(t*S);const g=grabSmall();
+  const bl=[];for(let by=0;by<6;by++)for(let bx=0;bx<8;bx++){let s=0;for(let y=0;y<8;y++)for(let x=0;x<8;x++)s+=g[(by*8+y)*64+bx*8+x];bl.push(Lmid*lin(s/64)/.18)}
+  const Lmax=pct(bl,.9),Lmed=median(bl),EV=Math.log2(Math.max(Lmed,.01)*100/12.5),clipped=pct(g,.98)>=250;
+  raw.brightness={source:src,exposure_s:+t.toPrecision(3),iso:S,aperture_assumed:F,L_bright:Math.round(Lmax),L_median:Math.round(Lmed),EV100:+EV.toFixed(1),clipped};
+  live(`EV ${EV.toFixed(1)}\nярко ${Math.round(Lmax)} кд/м²`);
+  try{await track.applyConstraints({advanced:[{exposureMode:'continuous'}]})}catch(e){}
+  const base=`Яркие места ≈ ${Math.round(Lmax)} кд/м², середина ≈ ${Math.round(Lmed)} кд/м² (EV ${EV.toFixed(1)}). Выдержка 1/${Math.round(1/t)} с, ISO ${S}, ${src}.${clipped?' Часть кадра выбита в белое: реальная яркость ещё выше.':''}\nПотолок экранов ≈ 1000–1500 кд/м².`;
+  const day=el!=null&&el>8;
+  if(Lmax>3000)add('lum','Потолок яркости экрана','pass',base+'\nСцена ярче любого экрана: это живой свет.');
+  else if(Lmax>1500)add('lum','Потолок яркости экрана','unclear',base+'\nНа грани потолка экрана.');
+  else if(day)add('lum','Потолок яркости экрана','unclear',base+`\nСолнце сейчас на ${el.toFixed(0)}° над горизонтом. Улица на солнце была бы ярче: это помещение, тень или экран.`);
+  else add('lum','Потолок яркости экрана','info',base+(el!=null?`\nСолнце на ${el.toFixed(0)}°: в темноте проверка по яркости молчит.`:'\nМесто неизвестно, время суток не учтено.'));
+}
+
+/* ---------- 2. Проба зума ---------- */
+async function stepZoom(){
+  step('2 · проба зума');hint('Держите неподвижно: камера чуть меняет зум');
+  const caps=track.getCapabilities?track.getCapabilities():{};
+  if(!caps.zoom){add('zoom','Решётка пикселей при смене зума','na','Зум закрыт для браузера на этой камере (часто на iPhone). Проверка приближением ниже работает везде.');return}
+  const z0=track.getSettings().zoom||caps.zoom.min,stepz=caps.zoom.step||.01;
+  const zs=[z0,z0*1.03,z0*1.06].map(z=>Math.min(caps.zoom.max,Math.round(z/stepz)*stepz));
+  const res=[];
+  for(const z of zs){try{await track.applyConstraints({advanced:[{zoom:z}]})}catch(e){}await sleep(450);
+    const ps=[];for(let k=0;k<2;k++){ps.push(spectrumPeak(grabCrop()));await sleep(60)}const p=avgPeak(ps);res.push({z:track.getSettings().zoom||z,...p});live(`зум ${z.toFixed(2)}\nпик ${p.f.toFixed(1)} · ×${p.prom.toFixed(0)}`)}
+  try{await track.applyConstraints({advanced:[{zoom:z0}]})}catch(e){}
+  raw.zoom=res.map(r=>({zoom:+r.z.toFixed(3),peakFreq:+r.f.toFixed(2),prominence:+r.prom.toFixed(1)}));
+  const strong=res.filter(r=>r.prom>PROM).length;
+  const amps=[];for(let k=1;k<res.length;k++){const dz=res[k].z/res[0].z-1;if(Math.abs(dz)>.005)amps.push(Math.abs(res[k].f/res[0].f-1)/Math.abs(dz))}
+  const A=amps.length?Math.max(...amps):0;raw.zoomAmplification=+A.toFixed(2);
+  if(!amps.length)add('zoom','Решётка пикселей при смене зума','na','Зум не сдвинулся (камера уже на пределе).');
+  else if(strong<2)add('zoom','Решётка пикселей при смене зума','pass',`Регулярной решётки в центре кадра нет (выраженность пика ×${Math.max(...res.map(r=>r.prom)).toFixed(0)}, порог ×${PROM}).`);
+  else if(A>4)add('zoom','Решётка пикселей при смене зума','fail',`Регулярный узор сдвинулся в ${A.toFixed(1)} раза сильнее зума: так ведёт себя муар от пикселей экрана.`,true);
+  else add('zoom','Решётка пикселей при смене зума','unclear',`Регулярный узор есть, но меняется вместе с зумом (×${A.toFixed(1)}): обычная фактура вроде ткани или плитки. Цифровой зум браузера ослабляет эту пробу.`);
+}
+
+/* ---------- 3. Приближение ---------- */
+async function stepApproach(){
+  step('3 · приближение');hint('Медленно приблизьте телефон на 5–10 см к тому, что снимаете');await sleep(900);
+  const res=[];const tEnd=performance.now()+2000;
+  while(performance.now()<tEnd){const p=spectrumPeak(grabCrop());res.push(p);live(`пик ${p.f.toFixed(1)} · ×${p.prom.toFixed(0)}`);await sleep(40)}
+  hint('Готово');
+  raw.approach=res.map(r=>({f:+r.f.toFixed(2),prom:+r.prom.toFixed(1)}));
+  const strong=res.filter(r=>r.prom>PROM);
+  if(strong.length<3){add('approach','Решётка пикселей при приближении','pass',`Регулярной решётки нет (лучший пик ×${Math.max(0,...res.map(r=>r.prom)).toFixed(0)}, порог ×${PROM}).`);return}
+  const fs=strong.map(r=>r.f),fmin=Math.min(...fs),fmax=Math.max(...fs),swing=fmax/fmin-1;
+  /* скачки: соседние кадры с выраженным пиком, частота которых прыгает больше чем на 25% */
+  let jumps=0;for(let k=1;k<strong.length;k++)if(Math.abs(strong[k].f/strong[k-1].f-1)>.25)jumps++;
+  raw.approachSwing=+swing.toFixed(2);raw.approachJumps=jumps;
+  if(swing>.4)add('approach','Решётка пикселей при приближении','fail',`Узор «поплыл»: частота менялась на ${(swing*100).toFixed(0)}% (скачков ${jumps}), а приближение на 5–10 см меняет масштаб на ~10–20%. Так ведёт себя муар экрана.`,true);
+  else add('approach','Решётка пикселей при приближении','unclear',`Регулярный узор менялся плавно (${(swing*100).toFixed(0)}%): похоже на настоящую фактуру.`);
+}
+
+/* ---------- итог ---------- */
+function finish(ms){step('готово');
+  const scr=checks.filter(c=>c.screen&&c.status==='fail').length,real=checks.some(c=>c.id==='lum'&&c.status==='pass');
+  const v=$('#verdict');v.style.display='block';
+  if(scr&&real){v.style.color='var(--mid)';v.textContent='Противоречие: яркость живая, но есть решётка экрана'}
+  else if(scr){v.style.color='var(--bad)';v.textContent=`Похоже на экран · признаков: ${scr}`}
+  else if(real){v.style.color='var(--ok)';v.textContent='Живая сцена: ярче любого экрана'}
+  else{v.style.color='var(--ok)';v.textContent='Признаков экрана не найдено'}
+  raw.verdict=v.textContent;raw.camera=track&&track.label;raw.ms=Math.round(ms);
+  $('#dl').hidden=false;$('#go').disabled=false;$('#go').textContent='Проверить ещё раз';if(stream)stream.getTracks().forEach(t=>t.stop());live('');v.scrollIntoView({behavior:'smooth'})}
+$('#dl').onclick=()=>{const b=new Blob([JSON.stringify({ua:navigator.userAgent,checks,raw},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='hanis-screen-report.json';a.click()};
+
+$('#go').onclick=async()=>{
+  $('#go').disabled=true;checks.length=0;$('#list').innerHTML='';$('#verdict').style.display='none';$('#dl').hidden=true;for(const k in raw)delete raw[k];
+  const t0=performance.now();const geoP=getGeo();
+  try{await openCam()}catch(e){hint('Нет доступа к камере: '+e.message);$('#go').disabled=false;return}
+  await listCams();await sleep(800);
+  raw.resolution=video.videoWidth+'x'+video.videoHeight;
+  for(const f of[()=>stepBrightness(geoP),stepZoom,stepApproach]){try{await f()}catch(e){add('err','Сбой шага','na',String(e&&e.message||e))}}
+  finish(performance.now()-t0)};
+</script>
+</body>
+</html>
