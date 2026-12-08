@@ -85,8 +85,11 @@ function spectrumPeak(g){let m=0;for(const v of g)m+=v;m/=g.length;
   const r=new Float64Array(N),i=new Float64Array(N);
   for(let y=0;y<N;y++){for(let x=0;x<N;x++){r[x]=RE[y*N+x];i[x]=IM[y*N+x]}fft(r,i);for(let x=0;x<N;x++){RE[y*N+x]=r[x];IM[y*N+x]=i[x]}}
   for(let x=0;x<N;x++){for(let y=0;y<N;y++){r[y]=RE[y*N+x];i[y]=IM[y*N+x]}fft(r,i);for(let y=0;y<N;y++){RE[y*N+x]=r[y];IM[y*N+x]=i[y]}}
-  let best=0,bx=0,by=0;const mags=[];
-  for(let ky=-N/2+1;ky<N/2;ky++)for(let kx=0;kx<N/2;kx++){const rr=Math.hypot(kx,ky);if(rr<16)continue;const idx=((ky+N)%N)*N+kx;const mg=Math.hypot(RE[idx],IM[idx]);
+  /* сетка сжатия видео (квадраты 8×8 и 16×16) даёт пики в узлах кратных 16/32 — это узор самой камеры, его пропускаю */
+  const codec=k=>{const a=((k%16)+16)%16;return a<=1||a>=15};
+  let best=0,bx=0,by=0;const mags=[],cand=[];
+  for(let ky=-N/2+1;ky<N/2;ky++)for(let kx=0;kx<N/2;kx++){const rr=Math.hypot(kx,ky);if(rr<16)continue;if(codec(kx)&&codec(ky))continue;
+    const idx=((ky+N)%N)*N+kx;const mg=Math.hypot(RE[idx],IM[idx]);
     if((kx+ky)%3===0)mags.push(mg);if(mg>best){best=mg;bx=kx;by=ky}}
   const med=median(mags)||1e-9;return{f:Math.hypot(bx,by),fx:bx,fy:by,prom:best/med}}
 function avgPeak(list){/* несколько кадров: берём самый выраженный пик */let b=list[0];for(const p of list)if(p.prom>b.prom)b=p;return b}
@@ -144,7 +147,8 @@ async function stepZoom(){
   const A=amps.length?Math.max(...amps):0;raw.zoomAmplification=+A.toFixed(2);
   if(!amps.length)add('zoom','Решётка пикселей при смене зума','na','Зум не сдвинулся (камера уже на пределе).');
   else if(strong<2)add('zoom','Решётка пикселей при смене зума','pass',`Регулярной решётки в центре кадра нет (выраженность пика ×${Math.max(...res.map(r=>r.prom)).toFixed(0)}, порог ×${PROM}).`);
-  else if(A>4)add('zoom','Решётка пикселей при смене зума','fail',`Регулярный узор сдвинулся в ${A.toFixed(1)} раза сильнее зума: так ведёт себя муар от пикселей экрана.`,true);
+  else if(A>3)add('zoom','Решётка пикселей при смене зума','fail',`Регулярный узор сдвинулся в ${A.toFixed(1)} раза сильнее зума: так ведёт себя муар от пикселей экрана.`,true);
+  else if(A<.3)add('zoom','Решётка пикселей при смене зума','unclear',`Узор стоит на месте при смене зума (×${A.toFixed(1)}): он привязан к камере, а не к сцене (частота ${res[0].f.toFixed(1)}). Пропускаю как узор обработки.`);
   else add('zoom','Решётка пикселей при смене зума','unclear',`Регулярный узор есть, но меняется вместе с зумом (×${A.toFixed(1)}): обычная фактура вроде ткани или плитки. Цифровой зум браузера ослабляет эту пробу.`);
 }
 
@@ -162,6 +166,7 @@ async function stepApproach(){
   let jumps=0;for(let k=1;k<strong.length;k++)if(Math.abs(strong[k].f/strong[k-1].f-1)>.25)jumps++;
   raw.approachSwing=+swing.toFixed(2);raw.approachJumps=jumps;
   if(swing>.4)add('approach','Решётка пикселей при приближении','fail',`Узор «поплыл»: частота менялась на ${(swing*100).toFixed(0)}% (скачков ${jumps}), а приближение на 5–10 см меняет масштаб на ~10–20%. Так ведёт себя муар экрана.`,true);
+  else if(swing<.04)add('approach','Решётка пикселей при приближении','unclear',`Узор почти не менялся (${(swing*100).toFixed(0)}%, частота ${fmin.toFixed(1)}): либо телефон двигался мало, либо узор привязан к камере. Приближайте заметнее.`);
   else add('approach','Решётка пикселей при приближении','unclear',`Регулярный узор менялся плавно (${(swing*100).toFixed(0)}%): похоже на настоящую фактуру.`);
 }
 
