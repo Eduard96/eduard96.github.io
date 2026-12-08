@@ -176,7 +176,32 @@ async function stepFlashPair(){
   const rMul=sol&&meanDelta>0?sol[0]/meanDelta:0;
   raw.flashPair={exposureLocked:locked,medianGain:+G.toFixed(3),maxGain:+gMax.toFixed(3),brightShare:+bright.toFixed(2),glare,focusDistance_m:fd??null,multiplyCorr:+rMul.toFixed(2),textureSpread:+spreadOff.toFixed(2)};
   const mulTxt=`\nСвязь прибавки со светлотой участка: ${rMul.toFixed(2)} (живое отражение ≈ 1, экран ≈ 0).`;
+  /* карта кадра: сплошная область, которая светлая сама по себе, но на наш свет почти не ответила, пока соседи ответили */
+  /* в окне 3×3 участков: прибавка = k·светлота + вуаль. Доля умножения m = k·средняя светлота / средняя прибавка.
+     m ≥ 0.6 — отражает (живое), m ≤ 0.3 — светит само (экран), иначе или мало рисунка — неясно */
+  /* две группы: отражатели (прибавка = K·светлота + вуаль) и излучатели (прибавка = вуаль). Вуаль — общая плавная поверхность. */
+  const respRef=pct(gain,.75);const L=new Array(48).fill(1);let K=0,h=null;
+  const XY=i=>{const X=(i%8)/7-.5,Y=((i/8)|0)/5-.5,r2=X*X+Y*Y;return[1,X,Y,X*X,X*Y,Y*Y,Math.exp(-r2/.02),Math.exp(-r2/.08)]};
+  for(let it=0;it<8;it++){
+    if(L.filter(Boolean).length<4)break;
+    const A=Array.from({length:9},()=>new Array(9).fill(0)),b=new Array(9).fill(0);
+    for(let i=0;i<48;i++){const row=[L[i]*off[i]/mo,...XY(i)];for(let p=0;p<9;p++){b[p]+=row[p]*delta[i];for(let q=0;q<9;q++)A[p][q]+=row[p]*row[q]}}
+    for(let p=0;p<9;p++)A[p][p]+=1e-4;const s=gaussSolve(A,b);if(!s)break;K=s[0];h=s.slice(1);
+    let changed=0;for(let i=0;i<48;i++){const hv=XY(i).reduce((a,v,k)=>a+v*h[k],0),sig=K*off[i]/mo;if(Math.abs(sig)<2)continue;
+      const nl=Math.abs(delta[i]-hv-sig)<Math.abs(delta[i]-hv)?1:0;if(nl!==L[i]){L[i]=nl;changed++}}
+    if(!changed)break}
+  const decisive=i=>h&&K>0&&K*off[i]/mo>=2;
+  const local=L.map((l,i)=>decisive(i)?(l?1:0):null);
+  const emit=local.map(m=>m===0);
+  const seen=new Array(48).fill(false);let comp=0;
+  for(let s=0;s<48;s++){if(!emit[s]||seen[s])continue;let n=0;const st=[s];seen[s]=true;
+    while(st.length){const i=st.pop();n++;const x=i%8,y=(i/8)|0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+dx,Y=y+dy;if(X<0||X>7||Y<0||Y>5)continue;const j=Y*8+X;if(emit[j]&&!seen[j]){seen[j]=true;st.push(j)}}}
+    comp=Math.max(comp,n)}
+  const map=Array.from({length:6},(_,y)=>Array.from({length:8},(_,x)=>emit[y*8+x]?'▢':(local[y*8+x]===1?'■':'·')).join('')).join('\n');
+  raw.flashPair_map={emitterBlocks:emit.filter(Boolean).length,largestEmitterArea:comp,responseRef:+respRef.toFixed(2),map};
+  if(comp>=8&&comp<=44){add('flash','Ответ на наш свет (вспышка)','fail',`Края кадра отразили наш свет (+${(respRef*100).toFixed(0)}%), а сплошная область в ${comp} из 48 участков светлая сама и почти не ответила: она светит сама — это экран.\nКарта (■ отражает наш свет, ▢ светит само, · неясно):\n${map}`,true);return}
   if(spreadOff>.12&&G>.05){
+    if(rMul>.5&&rMul<2&&bright<.7){add('flash','Ответ на наш свет (вспышка)','unclear',`Свет умножился (${rMul.toFixed(2)}), но заметно ответило только ${(bright*100).toFixed(0)}% кадра. Живая поверхность вблизи отвечает всей площадью: возможно, в кадре живые края, а в середине экран.\nКарта (■ отражает наш свет, ▢ светит само, · неясно):\n${map}`);return}
     if(rMul>.5&&rMul<2){add('flash','Ответ на наш свет (вспышка)','pass',`Кадр посветлел в среднем на ${(G*100).toFixed(0)}%.`+mulTxt+'\nСвет умножился на светлоту предметов: это отражение живой поверхности.');return}
     if(rMul<.2){add('flash','Ответ на наш свет (вспышка)','fail',`Кадр посветлел в среднем на ${(G*100).toFixed(0)}%, но одинаково на тёмных и светлых местах картинки.`+mulTxt+'\nСвет лёг сверху вуалью, а не отразился от предметов: картинка светит сама — это экран.',true);return}
   }
