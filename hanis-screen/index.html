@@ -151,10 +151,13 @@ async function stepZoom(){
   try{await track.applyConstraints({advanced:[{zoom:z0}]})}catch(e){}
   raw.zoom=res.map(r=>({zoom:+r.z.toFixed(3),peakFreq:+r.f.toFixed(2),prominence:+r.prom.toFixed(1)}));
   const strong=res.filter(r=>r.prom>PROM).length;
-  const amps=[];for(let k=1;k<res.length;k++){const dz=res[k].z/res[0].z-1;if(Math.abs(dz)>.005)amps.push(Math.abs(res[k].f/res[0].f-1)/Math.abs(dz))}
-  const A=amps.length?Math.max(...amps):0;raw.zoomAmplification=+A.toFixed(2);
+  /* со знаком: у настоящей сцены частота падает при увеличении (≈ −1), у муара может расти */
+  const amps=[],signed=[];for(let k=1;k<res.length;k++){const dz=res[k].z/res[0].z-1;if(Math.abs(dz)>.005){const s=(res[k].f/res[0].f-1)/dz;signed.push(s);amps.push(Math.abs(s))}}
+  const A=amps.length?Math.max(...amps):0;raw.zoomAmplification=+A.toFixed(2);raw.zoomSigned=signed.map(s=>+s.toFixed(2));
+  const rising=signed.length>0&&signed.every(s=>s>.3);
   if(!amps.length)add('zoom','Решётка пикселей при смене зума','na','Зум не сдвинулся (камера уже на пределе).');
   else if(strong<2)add('zoom','Решётка пикселей при смене зума','pass',`Регулярной решётки в центре кадра нет (выраженность пика ×${Math.max(...res.map(r=>r.prom)).toFixed(0)}, порог ×${PROM}).`);
+  else if(rising)add('zoom','Решётка пикселей при смене зума','fail',`При увеличении зума частота узора выросла (${res[0].f.toFixed(0)} → ${res[1].f.toFixed(0)}), а у настоящей сцены она падает. Узор мельче, чем камера различает, и «отражается» обратно: это муар пикселей экрана.`,true);
   else if(A>3)add('zoom','Решётка пикселей при смене зума','fail',`Регулярный узор сдвинулся в ${A.toFixed(1)} раза сильнее зума: так ведёт себя муар от пикселей экрана.`,true);
   else if(A<.3)add('zoom','Решётка пикселей при смене зума','unclear',`Узор стоит на месте при смене зума (×${A.toFixed(1)}): он привязан к камере, а не к сцене (частота ${res[0].f.toFixed(1)}). Пропускаю как узор обработки.`);
   else add('zoom','Решётка пикселей при смене зума','unclear',`Регулярный узор меняется вместе с зумом (×${A.toFixed(1)}): он принадлежит самой сцене, это не муар. Что это за узор, решает пункт «Решётка пикселей видна напрямую».`);
