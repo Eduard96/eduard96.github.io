@@ -131,6 +131,7 @@ async function stepBrightness(geoP){
   try{await track.applyConstraints({advanced:[{exposureMode:'continuous'}]})}catch(e){}
   const base=`Яркие места ≈ ${Math.round(Lmax)} кд/м², середина ≈ ${Math.round(Lmed)} кд/м² (EV ${EV.toFixed(1)}). Выдержка 1/${Math.round(1/t)} с, ISO ${S}, ${src}.${clipped?' Часть кадра выбита в белое: реальная яркость ещё выше.':''}\nПотолок экранов ≈ 1000–1500 кд/м².`;
   const day=el!=null&&el>8;
+  if(src==='автоэкспозиция камеры'&&S===100){add('lum','Потолок яркости экрана','info',base+'\nБраузер отдаёт ISO 100 при любом свете — похоже, это значения по умолчанию, а не настоящие. Яркости не доверяю; в приложении камера отдаёт настоящие.');return}
   if(Lmax>3000)add('lum','Потолок яркости экрана','pass',base+'\nСцена ярче любого экрана: это живой свет.');
   else if(Lmax>1500)add('lum','Потолок яркости экрана','unclear',base+'\nНа грани потолка экрана.');
   else if(day)add('lum','Потолок яркости экрана','unclear',base+`\nСолнце сейчас на ${el.toFixed(0)}° над горизонтом. Улица на солнце была бы ярче: это помещение, тень или экран.`);
@@ -186,6 +187,26 @@ async function stepApproach(){
   else add('approach','Решётка пикселей при приближении','unclear',`Регулярный узор менялся плавно (${(swing*100).toFixed(0)}%): похоже на настоящую фактуру.`);
 }
 
+/* ---------- 3б. Снимок в полном разрешении сенсора ---------- */
+function cropGray(src,sx,sy){const c=ctxOf(N,N);c.drawImage(src,sx,sy,N,N,0,0,N,N);const d=c.getImageData(0,0,N,N).data;const g=new Float64Array(N*N);for(let i=0,j=0;i<d.length;i+=4,j++)g[j]=.299*d[i]+.587*d[i+1]+.114*d[i+2];return g}
+async function stepPhoto(){
+  step('4 · полный кадр');
+  if(!('ImageCapture' in window)){add('photo','Пиксели на снимке полного разрешения','na','Браузер не даёт снимок полного разрешения (так на iPhone). В приложении он доступен.');return}
+  hint('Держите неподвижно: снимок в полном разрешении');
+  try{const ic=new ImageCapture(track);let opts={};try{const pc=await ic.getPhotoCapabilities();if(pc.imageWidth)opts={imageWidth:pc.imageWidth.max,imageHeight:pc.imageHeight.max}}catch(e){}
+    const blob=await ic.takePhoto(opts);const bmp=await createImageBitmap(blob);const W2=bmp.width,H2=bmp.height;
+    /* 9 участков вокруг центра в исходных пикселях сенсора */
+    const ps=[];const span=Math.min(W2,H2)*.15;
+    for(let iy=-1;iy<=1;iy++)for(let ix=-1;ix<=1;ix++){const sx=Math.round(W2/2+ix*span-N/2),sy=Math.round(H2/2+iy*span-N/2);ps.push(spectrumPeak(cropGray(bmp,sx,sy)))}
+    bmp.close&&bmp.close();
+    const best=ps.reduce((a,b)=>b.prom>a.prom?b:a),strongN=ps.filter(p=>p.prom>GRID).length;
+    raw.photo={size:W2+'x'+H2,peaks:ps.map(p=>({f:+p.f.toFixed(1),prom:Math.round(p.prom)}))};lupaLog.push(...ps);
+    live(`снимок ${W2}×${H2}\nпик ×${best.prom.toFixed(0)}`);
+    if(strongN>=2)add('photo','Пиксели на снимке полного разрешения','fail',`На снимке ${W2}×${H2} ровная решётка в ${strongN} из 9 участков (лучший ×${Math.round(best.prom)}, порог ×${GRID}): это пиксели экрана.`,true);
+    else add('photo','Пиксели на снимке полного разрешения',best.prom>GRID/2?'unclear':'pass',`Снимок ${W2}×${H2}: лучший пик ×${Math.round(best.prom)} (порог ×${GRID}). Пиксели экрана не различимы.`);
+  }catch(e){add('photo','Пиксели на снимке полного разрешения','na','Снимок не получился: '+e.message)}
+}
+
 /* ---------- 4. Слишком идеальная решётка ---------- */
 function stepGrid(){
   if(peakLog.length<4){add('grid','Решётка пикселей видна напрямую','na','Мало кадров для оценки.');return}
@@ -220,7 +241,7 @@ $('#go').onclick=async()=>{
   try{await openCam()}catch(e){hint('Нет доступа к камере: '+e.message);$('#go').disabled=false;return}
   await listCams();await sleep(800);
   raw.resolution=video.videoWidth+'x'+video.videoHeight;
-  for(const f of[()=>stepBrightness(geoP),stepZoom,stepApproach,stepGrid]){try{await f()}catch(e){add('err','Сбой шага','na',String(e&&e.message||e))}}
+  for(const f of[()=>stepBrightness(geoP),stepZoom,stepApproach,stepPhoto,stepGrid]){try{await f()}catch(e){add('err','Сбой шага','na',String(e&&e.message||e))}}
   finish(performance.now()-t0)};
 </script>
 </body>
