@@ -138,6 +138,39 @@ async function stepBrightness(geoP){
   else add('lum','Потолок яркости экрана','info',base+(el!=null?`\nСолнце на ${el.toFixed(0)}°: в темноте проверка по яркости молчит.`:'\nМесто неизвестно, время суток не учтено.'));
 }
 
+/* ---------- 1б. Вспышка: живое отражает наш свет, экран светит сам ---------- */
+async function stepFlashPair(){
+  step('2 · вспышка');
+  const caps=track.getCapabilities?track.getCapabilities():{};
+  if(!caps.torch){add('flash','Ответ на наш свет (вспышка)','na','Фонарик закрыт для браузера на этой камере (так на iPhone и фронтальной камере). В приложении он доступен.');return}
+  hint('Держите неподвижно: фонарик мигнёт дважды');
+  /* фиксирую экспозицию, чтобы камера не «прищурилась» и не съела вспышку */
+  let locked=false;const st0=track.getSettings();
+  if(caps.exposureMode&&caps.exposureMode.includes('manual')){try{const c={exposureMode:'manual'};if(st0.exposureTime)c.exposureTime=st0.exposureTime;await track.applyConstraints({advanced:[c]});locked=true}catch(e){}}
+  const setT=async on=>{try{await track.applyConstraints({advanced:[{torch:on}]})}catch(e){}};
+  const blocksOf=g=>{const b=[];for(let by=0;by<6;by++)for(let bx=0;bx<8;bx++){let s=0;for(let y=0;y<8;y++)for(let x=0;x<8;x++)s+=g[(by*8+y)*64+bx*8+x];b.push(s/64)}return b};
+  const take=async(n,gap)=>{const out=[];for(let k=0;k<n;k++){out.push(blocksOf(grabSmall()));await sleep(gap)}return out};
+  const offF=[],onF=[];
+  try{
+    await setT(false);await sleep(350);offF.push(...await take(4,40));
+    for(let cyc=0;cyc<2;cyc++){await setT(true);await sleep(160);onF.push(...await take(4,40));await setT(false);await sleep(260);offF.push(...await take(3,40))}
+  }finally{await setT(false);if(locked){try{await track.applyConstraints({advanced:[{exposureMode:'continuous'}]})}catch(e){}}}
+  const avg=fr=>fr[0].map((_,i)=>fr.reduce((s,f)=>s+f[i],0)/fr.length);
+  const off=avg(offF),on=avg(onF);
+  const gain=off.map((v,i)=>(on[i]-v)/Math.max(v,4));
+  const G=median(gain),gMax=Math.max(...gain),bright=gain.filter(g=>g>.15).length/gain.length;
+  const glare=gMax>.3&&gMax>4*Math.max(G,.03)&&bright<.2;
+  const fd=track.getSettings().focusDistance;const near=fd!=null&&fd>0&&fd<.5;
+  raw.flashPair={exposureLocked:locked,medianGain:+G.toFixed(3),maxGain:+gMax.toFixed(3),brightShare:+bright.toFixed(2),glare,focusDistance_m:fd??null};
+  const lockTxt=locked?'Экспозиция зафиксирована.':'Экспозицию зафиксировать не удалось: камера могла частично «съесть» вспышку.';
+  const base=`Кадр посветлел в среднем на ${(G*100).toFixed(0)}%, сильнее всего на ${(gMax*100).toFixed(0)}%; заметно ответило ${(bright*100).toFixed(0)}% кадра. ${lockTxt}`+(fd?` Фокус ≈ ${(fd*100).toFixed(0)} см.`:'');
+  if(G>.25)add('flash','Ответ на наш свет (вспышка)','pass',base+'\nСцена отражает наш свет всей площадью: это живая поверхность.');
+  else if(glare)add('flash','Ответ на наш свет (вспышка)','fail',base+'\nКадр почти не ответил, кроме одного пятна-блика: так выглядит стекло экрана, который светит сам.',true);
+  else if(G<.08&&near)add('flash','Ответ на наш свет (вспышка)','fail',base+'\nПредмет близко, а кадр почти не посветлел. Живая поверхность вблизи вспыхнула бы сильно: это экран.',true);
+  else if(G<.08)add('flash','Ответ на наш свет (вспышка)','unclear',base+'\nОтвета почти нет: экран или сцена далеко.');
+  else add('flash','Ответ на наш свет (вспышка)','unclear',base+'\nСлабый ответ.');
+}
+
 /* ---------- 2. Проба зума ---------- */
 async function stepZoom(){
   step('2 · проба зума');hint('Держите неподвижно: камера чуть меняет зум');
@@ -288,11 +321,11 @@ function stepGrid(){
 
 /* ---------- итог ---------- */
 function finish(ms){step('готово');
-  const scr=checks.filter(c=>c.screen&&c.status==='fail').length,real=checks.some(c=>c.id==='lum'&&c.status==='pass');
+  const scr=checks.filter(c=>c.screen&&c.status==='fail').length,real=checks.some(c=>(c.id==='lum'||c.id==='flash')&&c.status==='pass');
   const v=$('#verdict');v.style.display='block';
   if(scr&&real){v.style.color='var(--mid)';v.textContent='Противоречие: яркость живая, но есть решётка экрана'}
   else if(scr){v.style.color='var(--bad)';v.textContent=`Похоже на экран · признаков: ${scr}`}
-  else if(real){v.style.color='var(--ok)';v.textContent='Живая сцена: ярче любого экрана'}
+  else if(real){v.style.color='var(--ok)';v.textContent='Живая сцена: ответила на наш свет или ярче любого экрана'}
   else{v.style.color='var(--ok)';v.textContent='Признаков экрана не найдено'}
   raw.verdict=v.textContent;raw.camera=track&&track.label;raw.ms=Math.round(ms);
   $('#dl').hidden=false;$('#go').disabled=false;$('#go').textContent='Проверить ещё раз';if(stream)stream.getTracks().forEach(t=>t.stop());live('');v.scrollIntoView({behavior:'smooth'})}
@@ -304,7 +337,7 @@ $('#go').onclick=async()=>{
   try{await openCam()}catch(e){hint('Нет доступа к камере: '+e.message);$('#go').disabled=false;return}
   await listCams();await sleep(800);
   raw.resolution=video.videoWidth+'x'+video.videoHeight;
-  for(const f of[()=>stepBrightness(geoP),stepZoom,stepApproach,stepPhoto,stepGrid]){try{await f()}catch(e){add('err','Сбой шага','na',String(e&&e.message||e))}}
+  for(const f of[()=>stepBrightness(geoP),stepFlashPair,stepZoom,stepApproach,stepPhoto,stepGrid]){try{await f()}catch(e){add('err','Сбой шага','na',String(e&&e.message||e))}}
   finish(performance.now()-t0)};
 </script>
 </body>
