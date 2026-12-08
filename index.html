@@ -1,18 +1,437 @@
 <!DOCTYPE html>
-<html>
-<head><meta charset="UTF-8"><title>Hello</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eduard Matveev · Cross-domain researcher</title>
+<meta name="description" content="Eduard Matveev, cross-domain researcher and backend engineer in Yerevan. How he thinks and what he can do, presented by Noir, a black cat who trusts nothing on faith.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600&family=Noto+Sans+Armenian:wght@500;600&display=swap" rel="stylesheet">
 <style>
-  body {
-    margin:0;
-    height:100vh;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-family: sans-serif;
-    font-size: 32px;
-    background: #fff;
-  }
+:root{--paper:#efe9dd;--paper2:#e5dccb;--card:#fffaf0;--ink:#1e1c2b;--mut:#5b5868;--coral:#d9553b;--lime:#c9d94a;--teal:#2a7f6f;--stage:200px;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-family:Unbounded,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(30px,4.4vw,50px);font-weight:700;margin-bottom:18px}
+h3{font-size:18px;font-weight:700;line-height:1.2;margin-bottom:6px}
+p{margin:0 0 14px;max-width:62ch}
+.wrap{max-width:1180px;margin:auto;padding:0 max(5vw,18px)}
+section{padding:clamp(56px,9vh,110px) 0 calc(var(--stage) + 20px);min-height:88vh;display:flex;align-items:center}
+section>.wrap{width:100%}
+.alt{background:var(--paper2)}
+.kick{font:600 15px "Golos Text",sans-serif;color:var(--coral);margin-bottom:12px}
+.lead{font-size:clamp(18px,1.7vw,21px);color:var(--mut)}
+/* nav */
+nav{position:sticky;top:0;z-index:30;background:rgba(239,233,221,.92);backdrop-filter:blur(8px);border-bottom:1px solid rgba(30,28,43,.08)}
+nav .wrap{display:flex;align-items:center;gap:18px;height:60px}
+nav .me{font:700 16px Unbounded,sans-serif;text-decoration:none;white-space:nowrap}
+nav .links{display:flex;gap:16px;overflow-x:auto;flex:1;scrollbar-width:none}
+nav .links a{text-decoration:none;color:var(--mut);font-size:15px;white-space:nowrap;padding:6px 0}
+nav .links a:hover{color:var(--ink)}
+.btn{font:600 15px "Golos Text",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+@media(max-width:720px){nav .links{display:none}nav .wrap{justify-content:space-between}}
+/* hero */
+#hero{min-height:calc(100vh - 60px)}
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:40px;align-items:center}
+.hero h1{font-size:clamp(44px,7.4vw,96px);font-weight:700;letter-spacing:-.01em}
+.hero .role{font-size:clamp(17px,1.6vw,20px);color:var(--mut);margin:18px 0 28px}
+.motto{font:700 clamp(22px,2.6vw,32px)/1.2 Unbounded,sans-serif;border-left:6px solid var(--coral);padding-left:18px;max-width:22ch}
+.qmark{width:100%;max-width:420px;justify-self:center;aspect-ratio:1}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}.qmark{max-width:260px;order:-1}}
+/* think */
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:34px;counter-reset:s}
+.step{background:var(--card);border-radius:20px;padding:24px;position:relative;box-shadow:4px 5px 0 rgba(30,28,43,.12)}
+.step svg{width:64px;height:64px;margin-bottom:12px}
+.step:not(:last-child)::after{content:"";position:absolute;right:-16px;top:50%;width:14px;height:14px;border-top:3px solid var(--ink);border-right:3px solid var(--ink);transform:translateY(-50%) rotate(45deg);opacity:.5}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}.step:not(:last-child)::after{right:50%;top:auto;bottom:-14px;transform:translateX(50%) rotate(135deg)}}
+/* shapes */
+.loops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:34px}
+.loop{background:var(--card);border-radius:20px;padding:22px;box-shadow:4px 5px 0 rgba(30,28,43,.12)}
+.loop svg{width:100%;height:120px;margin-bottom:10px}
+.loop p{font-size:15.5px;margin:0;color:var(--mut)}
+@media(max-width:760px){.loops{grid-template-columns:minmax(0,1fr)}}
+.spin{animation:spin 9s linear infinite;transform-origin:center;transform-box:fill-box}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* process */
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:22px;align-items:center;margin-top:30px}
+.lab{background:var(--card);border-radius:18px;padding:26px;font:700 clamp(20px,2.2vw,28px)/1.2 Unbounded,sans-serif;box-shadow:4px 5px 0 rgba(30,28,43,.12)}
+.lab.still{color:var(--mut);text-decoration:line-through;text-decoration-color:var(--coral);text-decoration-thickness:4px}
+.lab.move{background:var(--ink);color:var(--paper)}
+.arrow{font:700 34px Unbounded,sans-serif;color:var(--coral)}
+@media(max-width:760px){.vs{grid-template-columns:minmax(0,1fr)}.arrow{transform:rotate(90deg);justify-self:center}}
+/* skills */
+.skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin-top:30px}
+.sk{background:var(--card);border-radius:18px;padding:20px 22px;box-shadow:4px 5px 0 rgba(30,28,43,.1);border-top:6px solid var(--c,var(--ink))}
+.sk p{font-size:15.5px;color:var(--mut);margin:0}
+.sk.core{--c:var(--coral)}.sk.build{--c:var(--teal)}.sk.wide{--c:var(--lime)}
+.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:14.5px;color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:7px;vertical-align:-2px}
+#more{scroll-margin-top:90px}
+/* ai */
+.pipe{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:30px 0 26px}
+.pipe span{background:var(--card);border:2px solid var(--ink);border-radius:999px;padding:8px 18px;font-weight:600}
+.pipe span.m{background:var(--ink);color:var(--paper)}
+.pipe b{color:var(--coral);font-size:22px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+/* questions */
+.big{font:700 clamp(26px,3.4vw,44px)/1.15 Unbounded,sans-serif;max-width:24ch;margin-bottom:26px}
+.big em{font-style:normal;color:var(--coral)}
+/* contact */
+#contact{background:var(--ink);color:var(--paper)}
+#contact .lead{color:#c9c4d6}
+#contact .btn{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+#contact .btn.ghost{background:transparent;color:var(--paper)}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+footer{background:var(--ink);color:#8f8aa0;font-size:14px;padding:0 0 calc(var(--stage) + 10px)}
+/* stage + guide */
+#stage{position:fixed;left:0;right:0;bottom:0;height:var(--stage);z-index:40;pointer-events:none}
+#stage canvas{width:100%;height:100%;display:block}
+#bub{position:fixed;z-index:41;width:max-content;max-width:min(380px,calc(100vw - 24px));background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:16px;padding:10px 14px;font:500 15.5px/1.4 "Golos Text","Noto Sans Armenian",sans-serif;box-shadow:4px 4px 0 rgba(30,28,43,.25);opacity:0;transform:translate(-50%,6px);transition:opacity .25s,transform .25s;pointer-events:none}
+#bub.on{opacity:1;transform:translate(-50%,0)}
+#bub:lang(hy){font-family:"Noto Sans Armenian","Golos Text",sans-serif}
+#dock{position:fixed;right:14px;top:72px;z-index:42;display:flex;gap:6px;align-items:center;background:var(--card);border:2px solid var(--ink);border-radius:999px;padding:5px;box-shadow:3px 3px 0 rgba(30,28,43,.2)}
+#dock button{width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:var(--ink);cursor:pointer;display:grid;place-items:center;font:700 12px Unbounded,sans-serif}
+#dock button:hover{background:var(--paper2)}
+#dock .ct{font:600 13px "Golos Text",sans-serif;color:var(--mut);padding:0 6px;white-space:nowrap}
+#dock svg{width:18px;height:18px}
+#dock[hidden]{display:none}
+#play.hot{background:var(--coral);color:#fff}
+/* entry dialog */
+#gate{position:fixed;inset:0;z-index:39;background:rgba(239,233,221,.86);backdrop-filter:blur(6px);display:grid;place-items:center;padding:18px 18px calc(var(--stage) - 10px)}
+#gate[hidden]{display:none}
+.gcard{background:var(--card);border:3px solid var(--ink);border-radius:26px;padding:clamp(22px,4vw,36px);max-width:520px;width:100%;box-shadow:6px 7px 0 rgba(30,28,43,.18)}
+.gcard h2{font-size:clamp(26px,4vw,34px);margin-bottom:10px}
+.gcard p{color:var(--mut);margin-bottom:20px}
+.langs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.langs button{min-height:64px;border-radius:16px;border:2px solid var(--ink);background:#fff;cursor:pointer;font:700 17px Unbounded,"Noto Sans Armenian",sans-serif;color:var(--ink)}
+.langs button small{display:block;font:500 12.5px "Golos Text",sans-serif;color:var(--mut);margin-top:2px}
+.langs button:hover{background:var(--ink);color:var(--paper)}.langs button:hover small{color:#c9c4d6}
+.gsub{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.gsub button{flex:1;min-height:46px;border-radius:14px;border:2px dashed var(--ink);background:transparent;cursor:pointer;font:600 15px "Golos Text",sans-serif;color:var(--ink)}
+.gsub button.plain{border-style:solid;border-color:transparent;color:var(--mut);text-decoration:underline}
+@media(max-width:460px){.langs{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>
 </head>
-<body>Hello man</body>
+<body>
+<nav><div class="wrap">
+ <a class="me" href="#hero">Eduard Matveev</a>
+ <div class="links"><a href="#think">How I think</a><a href="#shapes">Patterns</a><a href="#process">Process</a><a href="#skills">What I can do</a><a href="#ai">AI</a><a href="#contact">Contact</a></div>
+ <button class="btn ghost" id="tourBtn" type="button">Tour with Noir</button>
+</div></nav>
+
+<main>
+<section id="hero"><div class="wrap hero">
+ <div>
+  <p class="kick">Yerevan · independent</p>
+  <h1>Eduard Matveev</h1>
+  <p class="role">Cross-domain researcher and backend engineer. Applied AI, systems, markets, and the places where they quietly share the same shape.</p>
+  <p class="motto">I ask the question everyone else skipped.</p>
+ </div>
+ <svg class="qmark" viewBox="0 0 400 400" aria-hidden="true">
+  <circle cx="200" cy="200" r="190" fill="#e5dccb"/>
+  <path d="M128 150 C128 78 180 54 214 54 C262 54 290 88 290 128 C290 176 244 186 222 208 C206 224 204 240 204 266" fill="none" stroke="#1e1c2b" stroke-width="50" stroke-linecap="round" transform="translate(6,8)" opacity=".18"/>
+  <path d="M128 150 C128 78 180 54 214 54 C262 54 290 88 290 128 C290 176 244 186 222 208 C206 224 204 240 204 266" fill="none" stroke="#1e1c2b" stroke-width="50" stroke-linecap="round"/>
+  <path d="M128 150 C128 110 140 90 156 78" fill="none" stroke="#3a3647" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="204" cy="330" r="30" fill="#d9553b" stroke="#1e1c2b" stroke-width="6"/>
+ </svg>
+</div></section>
+
+<section id="think" class="alt"><div class="wrap">
+ <p class="kick">How I think</p>
+ <h2>Backwards, from the thing that doesn't fit</h2>
+ <p class="lead">I think abductively. Most reasoning starts with a hypothesis and builds forward. I start from a contradiction, an observation that doesn't quite fit, and work back to the structure that would explain it.</p>
+ <div class="steps">
+  <div class="step"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="14" width="22" height="36" rx="5" fill="#1e1c2b"/><rect x="34" y="14" width="22" height="36" rx="5" fill="#d9553b" transform="rotate(12 45 32)"/></svg><h3>1. Notice the contradiction</h3><p>The detail that breaks the explanation everyone accepted. That's where the interesting part usually hides.</p></div>
+  <div class="step"><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="#1e1c2b" stroke-width="5" stroke-linecap="round"><path d="M10 52 L32 12 L54 52 Z"/><path d="M21 32 H43"/></g></svg><h3>2. Find the structure</h3><p>Work backward to the mechanism that would make the contradiction obvious, not surprising.</p></div>
+  <div class="step"><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke-width="5" stroke-linecap="round"><path d="M6 40 L18 18 L30 40 Z" stroke="#1e1c2b"/><path d="M34 52 L46 30 L58 52 Z" stroke="#2a7f6f"/></g></svg><h3>3. Test it somewhere else</h3><p>If the same structure holds in a completely different field, it's probably real. If not, it was a story.</p></div>
+ </div>
+</div></section>
+
+<section id="shapes"><div class="wrap">
+ <p class="kick">Structural isomorphisms</p>
+ <h2>Same shape, different world</h2>
+ <p class="lead">Ideas tend to arrive as shapes. A pattern I notice in one domain reappears almost unchanged in another, and I treat that match as a hypothesis worth testing, not a coincidence.</p>
+ <div class="loops">
+  <div class="loop"><svg viewBox="0 0 220 120" aria-hidden="true"><path d="M20 96 L60 70 L90 82 L130 40 L170 54 L200 22" fill="none" stroke="#1e1c2b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><g class="spin"><circle cx="170" cy="86" r="22" fill="none" stroke="#d9553b" stroke-width="5" stroke-dasharray="100 40"/></g></svg><h3>A feedback loop in a market</h3><p>Price moves, people react to the move, the reaction moves the price.</p></div>
+  <div class="loop"><svg viewBox="0 0 220 120" aria-hidden="true"><rect x="22" y="26" width="70" height="40" rx="14" fill="#1e1c2b"/><rect x="128" y="54" width="70" height="40" rx="14" fill="#2a7f6f"/><g class="spin"><circle cx="110" cy="60" r="22" fill="none" stroke="#d9553b" stroke-width="5" stroke-dasharray="100 40"/></g></svg><h3>The same loop in an argument</h3><p>One person raises their voice, the other answers the tone instead of the point, and it spirals.</p></div>
+  <div class="loop"><svg viewBox="0 0 220 120" aria-hidden="true"><circle cx="170" cy="60" r="26" fill="none" stroke="#1e1c2b" stroke-width="5"/><circle cx="170" cy="60" r="8" fill="#1e1c2b"/><path d="M30 60 H110" stroke="#d9553b" stroke-width="6" stroke-linecap="round"/><path d="M96 46 L114 60 L96 74" fill="none" stroke="#d9553b" stroke-width="6" stroke-linecap="round" transform="rotate(180 72 60)"/></svg><h3>An incentive against its goal</h3><p>A rule that quietly rewards exactly the behaviour it was written to stop.</p></div>
+ </div>
+</div></section>
+
+<section id="process" class="alt"><div class="wrap">
+ <p class="kick">Process over labels</p>
+ <h2>What is it doing, and where have I seen it do that?</h2>
+ <p class="lead">I lean toward process philosophy over static categories. What matters is usually how something is unfolding, not the label it has been given. I also write on process philosophy and economics, because the same patterns keep repeating there.</p>
+ <div class="vs"><div class="lab still">“What is this?”</div><div class="arrow">→</div><div class="lab move">“What is this doing, and where else does it happen?”</div></div>
+</div></section>
+
+<section id="skills"><div class="wrap">
+ <p class="kick">What I can do</p>
+ <h2>Between engineering, AI and economics</h2>
+ <div class="legend"><span><i style="background:var(--coral)"></i>how I work</span><span><i style="background:var(--teal)"></i>what I build</span><span><i style="background:var(--lime)"></i>range</span></div>
+ <div class="skills">
+  <div class="sk core"><h3>Cross-domain thinking</h3><p>Spotting when a feedback loop, an incentive or a contradiction from one field shows up almost unchanged in another.</p></div>
+  <div class="sk core"><h3>Asking the right question</h3><p>Helping people get unstuck by asking the question that reframes what they are actually trying to solve.</p></div>
+  <div class="sk build"><h3>Backend engineering</h3><p>Designing and running backend systems and APIs end to end, as a solo builder. Roots in Java and Spring.</p></div>
+  <div class="sk build"><h3>Applied AI</h3><p>Language models wired into working systems at the API level: agentic workflows and tool use, not a bolted-on chat.</p></div>
+  <div class="sk build"><h3>Economic &amp; market analysis</h3><p>Algorithmic trading infrastructure, reading markets and macro trends, testing ideas instead of taking them on faith.</p></div>
+ </div>
+ <div class="skills" id="more">
+  <div class="sk wide"><h3>Sensors &amp; hardware</h3><p>IoT nodes, sensors, radio links, Bluetooth diagnostics and power budgets for devices that live off the grid.</p></div>
+  <div class="sk wide"><h3>Android</h3><p>Native apps built and shipped through automated CI pipelines.</p></div>
+  <div class="sk wide"><h3>Generative media</h3><p>Pipelines where code draws the frames, a model voices the script, lips follow the phonemes, and the result publishes itself.</p></div>
+  <div class="sk wide"><h3>Automation</h3><p>Bots and scheduled agents on top of messaging and video platform APIs that keep working while I sleep.</p></div>
+  <div class="sk wide"><h3>Reinforcement learning</h3><p>An ongoing experiment: less a strength yet, more a way to probe how systems learn.</p></div>
+ </div>
+</div></section>
+
+<section id="ai" class="alt"><div class="wrap">
+ <p class="kick">Working with AI</p>
+ <h2>AI as infrastructure, not a chat window</h2>
+ <div class="pipe" aria-label="Request, model, tools, action, check"><span>question</span><b>→</b><span class="m">model</span><b>→</b><span>tools</span><b>→</b><span>action</span><b>→</b><span>check</span></div>
+ <div class="two">
+  <p>I use AI systems, including Claude, as core infrastructure rather than a convenience layer. That means architecting the plumbing that lets a model act, not just answer: working directly with APIs, and designing the surrounding system so the model's output is actually load-bearing.</p>
+  <p>The model is a component to engineer around, not a black box to prompt and hope. It is also a thinking partner: a fast way to stress-test an idea, push it from an unfamiliar angle, or check whether a pattern from one domain really holds in another.</p>
+ </div>
+</div></section>
+
+<section id="questions"><div class="wrap">
+ <p class="kick">If you're stuck</p>
+ <p class="big">Usually it takes <em>one question</em> to change the problem.</p>
+ <p class="lead">Personal, business, process or management: I help people get unstuck on their own problem, mostly by asking the question that reframes what they are actually trying to solve.</p>
+</div></section>
+
+<section id="contact"><div class="wrap">
+ <p class="kick">Contact</p>
+ <h2>Questions are welcome</h2>
+ <p class="lead">Especially the ones nobody else asked.</p>
+ <div class="row"><a class="btn" href="https://github.com/Eduard96">GitHub</a><a class="btn ghost" href="resume.html">Résumé and contacts</a></div>
+</div></section>
+</main>
+<footer><div class="wrap">© Eduard Matveev · guided by Noir, who checked everything twice</div></footer>
+
+<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gateT">
+ <div class="gcard">
+  <h2 id="gateT">Hi. I'm Noir.</h2>
+  <p>I'll walk you through who Eduard is: how he thinks and what he can do. Pick the language I should speak.</p>
+  <div class="langs">
+   <button type="button" data-l="en">English<small>voice</small></button>
+   <button type="button" data-l="ru">Русский<small>голос</small></button>
+   <button type="button" data-l="hy" lang="hy">Հայերեն<small>ձայն</small></button>
+  </div>
+  <div class="gsub"><button type="button" data-l="mute">Subtitles only, no sound</button><button type="button" class="plain" data-l="skip">Skip the tour</button></div>
+ </div>
+</div>
+<div id="stage" aria-hidden="true"><canvas id="cv"></canvas></div>
+<div id="bub" role="status" aria-live="polite"></div>
+<div id="dock" hidden>
+ <button id="play" type="button" aria-label="Pause"><svg viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor"/><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
+ <button id="next" type="button" aria-label="Next"><svg viewBox="0 0 20 20"><path d="M4 3 L13 10 L4 17Z" fill="currentColor"/><rect x="14" y="3" width="3" height="14" rx="1" fill="currentColor"/></svg></button>
+ <span class="ct" id="ct">1 / 10</span>
+ <button id="lang" type="button" aria-label="Change voice">EN</button>
+ <button id="stop" type="button" aria-label="End tour"><svg viewBox="0 0 20 20"><path d="M5 5 L15 15 M15 5 L5 15" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+</div>
+
+<script>
+{
+const LINES={
+en:["Hello. I'm Noir. I don't take anything on faith, so Eduard asked me to show you around. Not his projects. Him. How he thinks, and what he can do.",
+"His rule fits on one line: ask the question everyone else skipped. Most people walk past a small contradiction. He stops, and pulls the thread.",
+"He thinks backwards. The term is abduction. Start from the thing that doesn't fit, work back to the structure that would explain it, then test whether that structure holds somewhere else entirely.",
+"A feedback loop in a market. The same loop in an argument between two people. An incentive that quietly works against its own goal. He collects these shapes, and treats every match as a hypothesis, not a coincidence.",
+"He cares less about what a thing is called, and more about what it is doing. Labels sit still. Processes move. Like my tail.",
+"So what can he actually do? Build backend systems and APIs, end to end, on his own. Wire language models into working systems. Read markets and macro trends, and test ideas instead of believing them.",
+"And then the strange part. Sensors and hardware. Android apps. Video that draws and narrates itself. Bots that keep working while he sleeps. That's a lot of worlds for one person. I checked.",
+"For him, AI is infrastructure, not a chat window. He builds the plumbing that lets a model act, not just answer, and uses it to stress-test his own ideas. Voices like mine included.",
+"If you're stuck on something, a business, a process, or something personal, he will probably ask you one question. Usually the one that changes the problem.",
+"That's Eduard. Questions? Good. He likes those. The links are just below. I'll be over here. Judging."],
+ru:["Привет. Я Нуар. Я ничему не верю на слово, поэтому Эдуард попросил меня провести экскурсию. Не по его проектам. По нему самому: как он думает и что умеет.",
+"Его правило умещается в одну строку: задай вопрос, который все остальные пропустили. Большинство проходит мимо маленького противоречия. Он останавливается и тянет за ниточку.",
+"Он думает задом наперёд. Это называется абдукция: начать с того, что не сходится, дойти до структуры, которая бы это объяснила, и проверить, держится ли она совсем в другом месте.",
+"Петля обратной связи на рынке. Та же петля в споре двух людей. Стимул, который тихо работает против собственной цели. Он собирает такие формы, и каждое совпадение для него гипотеза, а не случайность.",
+"Ему не так важно, как вещь называется, как то, что она делает. Ярлыки стоят на месте. Процессы движутся. Как мой хвост.",
+"Так что он умеет на деле? Строить бэкенд и API от начала до конца в одиночку. Встраивать языковые модели в работающие системы. Читать рынки и макротренды и проверять идеи, а не верить в них.",
+"А дальше странное. Датчики и железо. Android-приложения. Видео, которое само рисуется и само себя озвучивает. Боты, которые работают, пока он спит. Многовато миров для одного человека. Я проверил.",
+"Для него ИИ это инфраструктура, а не окно чата. Он строит обвязку, которая позволяет модели действовать, а не только отвечать, и проверяет на ней свои идеи на прочность. Включая голоса вроде моего.",
+"Если вы где-то застряли, в бизнесе, в процессе или в личном, он, скорее всего, задаст один вопрос. Обычно тот, после которого задача становится другой.",
+"Это Эдуард. Есть вопросы? Отлично. Он их любит. Ссылки чуть ниже. А я посижу тут. И посужу."],
+hy:["Բարև։ Ես Նուարն եմ։ Ես ոչ մի բանի խոսքով չեմ հավատում, դրա համար Էդուարդը խնդրեց, որ ես ձեզ ամեն ինչ ցույց տամ։ Ոչ թե իր նախագծերը, այլ իրեն։ Ինչպես է նա մտածում, և ինչ է կարողանում անել։",
+"Նրա կանոնը տեղավորվում է մեկ տողում՝ տուր այն հարցը, որը բոլորը բաց են թողել։ Մարդկանց մեծ մասն անցնում է փոքր հակասության կողքով։ Նա կանգ է առնում և քաշում թելը։",
+"Նա մտածում է հակառակ ուղղությամբ։ Սա կոչվում է աբդուկցիա՝ սկսել այն բանից, ինչը չի համապատասխանում, գտնել այն կառուցվածքը, որը կբացատրեր դա, և ստուգել՝ արդյոք այն գործում է բոլորովին այլ տեղում։",
+"Հետադարձ կապի օղակ շուկայում։ Նույն օղակը երկու մարդու վեճում։ Խթան, որը հանգիստ աշխատում է սեփական նպատակի դեմ։ Նա հավաքում է այդպիսի ձևեր, և ամեն համընկնում նրա համար վարկած է, ոչ թե պատահականություն։",
+"Նրա համար այնքան կարևոր չէ, թե ինչպես է կոչվում բանը, որքան այն, թե ինչ է այն անում։ Պիտակները տեղում են։ Գործընթացները շարժվում են։ Ինչպես իմ պոչը։",
+"Իսկ ի՞նչ է նա իրականում կարողանում։ Միայնակ կառուցել բեքենդ համակարգեր և API-ներ՝ սկզբից մինչև վերջ։ Լեզվական մոդելները ներդնել աշխատող համակարգերի մեջ։ Կարդալ շուկաներն ու մակրոտնտեսական միտումները և ստուգել գաղափարները, այլ ոչ թե հավատալ դրանց։",
+"Իսկ հետո՝ տարօրինակ մասը։ Սենսորներ և երկաթ։ Android հավելվածներ։ Տեսանյութեր, որոնք իրենք են նկարվում և իրենք են իրենց հնչյունավորում։ Բոտեր, որոնք աշխատում են, մինչ նա քնած է։ Մեկ մարդու համար շատ աշխարհներ են։ Ես ստուգել եմ։",
+"Նրա համար արհեստական բանականությունը ենթակառուցվածք է, ոչ թե չատի պատուհան։ Նա կառուցում է այն համակարգը, որը թույլ է տալիս մոդելին գործել, ոչ միայն պատասխանել, և դրանով ստուգում է իր գաղափարների ամրությունը։ Ներառյալ իմ նման ձայները։",
+"Եթե ինչ-որ տեղ խրվել եք՝ բիզնեսում, գործընթացում, թե անձնական հարցում, նա, ամենայն հավանականությամբ, մեկ հարց կտա։ Սովորաբար այն հարցը, որից հետո խնդիրն այլ է դառնում։",
+"Սա Էդուարդն է։ Հարցե՞ր ունեք։ Հիանալի է։ Նա սիրում է դրանք։ Հղումները հենց ներքևում են։ Իսկ ես այստեղ կնստեմ։ Եվ կդատեմ։"]};
+// tour: section, x (0..1 of width), pose, gesture [name, at fraction of line]
+const TOUR=[
+ {s:'hero',x:.7,p:'sit'},
+ {s:'hero',x:.7,p:'sit',g:['wave',.15]},
+ {s:'think',x:.78,p:'stand',g:['wave',.5]},
+ {s:'shapes',x:.25,p:'sit'},
+ {s:'process',x:.72,p:'sit',g:['question',.62]},
+ {s:'skills',x:.82,p:'sit'},
+ {s:'more',x:.22,p:'stand',g:['question',.8]},
+ {s:'ai',x:.68,p:'sit'},
+ {s:'questions',x:.3,p:'sit',g:['wave',.3]},
+ {s:'contact',x:.78,p:'loaf',g:['squint',.6]}];
+
+const PI=Math.PI,OUT='#1e1c2b',cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const a={len:68,fat:30,L:37,hr:20,col:'#2b2836',belly:'#3a3647',inner:'#6b5a6e',eye:'#c9d94a',pupil:.22,lid:.2,tail:{len:76,w:9},ear:{w:13,h:17},k:5,speed:95};
+const PZ={
+ stand:{hipH:a.L*.97,shH:a.L*1.02,frontX:0,backX:0,arch:-2,neck:0,tailA:PI+.75,tailCurl:.07,tailQ:0,tailAmp:.12,mouth:0,tilt:0,earL:0,earR:0,lidL:a.lid,lidR:a.lid,tuck:0},
+ sit:{hipH:a.fat*.45,shH:a.L*1.4,frontX:-2,backX:a.len*.42,arch:3,neck:-.15,tailA:PI-.2,tailCurl:-.2,tailAmp:.05},
+ loaf:{hipH:a.fat*.45,shH:a.fat*.5,frontX:a.len*.3,backX:a.len*.35,arch:5,neck:.05,tailA:PI-.15,tailCurl:-.15,tailAmp:.04,lidL:.5,lidR:.5},
+ crouch:{hipH:a.L*.72,shH:a.L*.5,frontX:5,backX:4,arch:-1,neck:.15,tailA:PI+.15,tailCurl:0,tailAmp:.1}};
+const full=n=>Object.assign({},PZ.stand,PZ[n]||{});
+
+const cv=document.getElementById('cv'),c=cv.getContext('2d'),bub=document.getElementById('bub');
+const st=document.getElementById('stage');
+let K=1.4,W=600,H=140,G=132;
+function size(){const r=st.getBoundingClientRect(),d=devicePixelRatio||1;K=cl(r.width/760,1,1.55);W=r.width/K;H=r.height/K;G=H-10;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
+new ResizeObserver(size).observe(st);size();
+
+const s={x:-80,dir:1,ph:0,y:0,pose:full('stand'),tgt:full('stand'),t:0,blink:0,nb:2,walkTo:null,wave:0,wav:0,talk:0,lvl:0,twL:0,twR:0,hop:null};
+function walkTo(x){s.walkTo=x;s.tgt=full('stand');s.dir=x>s.x?1:-1}
+
+// ---------- drawing ----------
+const R=(x,y,ang)=>[x*Math.cos(ang)-y*Math.sin(ang),x*Math.sin(ang)+y*Math.cos(ang)];
+function ik(rx,ry,fx,fy,L,bend){const h=L/2,dx=fx-rx,dy=fy-ry,d=Math.hypot(dx,dy)||1,base=Math.atan2(dy,dx);
+ if(d>=L*.98){c.lineTo(fx,fy);return}const o=Math.acos(cl(d/(2*h),-1,1));c.lineTo(rx+h*Math.cos(base+bend*o),ry+h*Math.sin(base+bend*o));c.lineTo(fx,fy)}
+function stroke2(w,col){c.lineCap='round';c.lineJoin='round';c.strokeStyle=OUT;c.lineWidth=w+5;c.stroke();c.strokeStyle=col;c.lineWidth=w;c.stroke()}
+let headScreen=[0,0];
+function draw(){const p=s.pose,f=a.fat*(1+.02*Math.sin(s.t*2.2)),len=a.len,L=a.L,hr=a.hr,d=devicePixelRatio||1;
+ c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);
+ c.setTransform(d*K,0,0,d*K,0,0);
+ c.fillStyle='rgba(30,28,43,.14)';c.beginPath();c.ellipse(s.x,G+3,len*.75-s.y*.3,4.5,0,0,7);c.fill();
+ c.save();c.translate(s.x,0);c.scale(s.dir,1);
+ c.shadowColor='rgba(30,28,43,.0)';
+ const walking=s.walkTo!==null;const bob=walking?Math.abs(Math.sin(s.ph))*1.6:0;
+ let hip=[-len/2,G-p.hipH-s.y-bob],sh=[len/2,G-p.shH-s.y-bob];
+ const dy=cl(hip[1]-sh[1],-len*.95,len*.95),dx=Math.sqrt(len*len-dy*dy);hip[0]=-dx/2;sh[0]=dx/2;
+ const ux=(sh[0]-hip[0])/len,uy=(sh[1]-hip[1])/len,nx=uy,ny=-ux;
+ const feet=(root,base,off,front)=>{let fx=base+(front?p.frontX:p.backX),fy=G;
+  if(walking){const q=s.ph+off;fx+=-Math.cos(q)*len*.22;fy-=Math.max(0,Math.sin(q))*7}
+  fy-=s.y*(.35+.4*p.tuck);if(p.tuck>.05)fx+=(root[0]-fx)*p.tuck*.5;return[fx,Math.min(fy,G)]};
+ const lw=Math.max(7,f*.3),far='#211f2a';
+ const leg=(root,ft,col,front)=>{c.beginPath();c.moveTo(root[0],root[1]);ik(root[0],root[1],ft[0],ft[1],L*1.05,front?1:-1);stroke2(lw,col);
+  c.beginPath();c.ellipse(ft[0]+(front?2:1),ft[1]-3,lw*.62,lw*.42,0,0,7);c.fillStyle=col;c.fill();c.lineWidth=2.5;c.strokeStyle=OUT;c.stroke()};
+ const hR=[hip[0],hip[1]+f*.12],sR=[sh[0]-ux*4,sh[1]+f*.2];
+ {const n=12,sl=a.tail.len/n;let x=hip[0]-ux*f*.32,y=hip[1]-uy*f*.32+2,ang=p.tailA;const pts=[[x,y]];
+  for(let k=0;k<n;k++){const u=k/n;ang+=p.tailCurl+(u>.45?p.tailQ:0)+p.tailAmp*Math.sin(s.t*2.4-k*.5)*(.3+u)*.6;x+=Math.cos(ang)*sl;y+=Math.sin(ang)*sl;if(y>G-3)y=G-3;pts.push([x,y])}
+  for(const pass of[0,1])for(let k=0;k<n;k++){c.beginPath();c.moveTo(...pts[k]);c.lineTo(...pts[k+1]);c.lineCap='round';const w=a.tail.w*(1-.35*k/n);
+   if(pass===0){c.strokeStyle=OUT;c.lineWidth=w+5}else{c.strokeStyle=a.col;c.lineWidth=w}c.stroke()}}
+ leg([hR[0]+3,hR[1]],feet(hR,hip[0]+4,PI,0),far,0);
+ leg([sR[0]+3,sR[1]],feet(sR,sh[0]+4,PI*1.5,1),far,1);
+ const mx=(hip[0]+sh[0])/2+nx*p.arch,my=(hip[1]+sh[1])/2+ny*p.arch;
+ c.beginPath();c.moveTo(...hip);c.quadraticCurveTo(mx,my,...sh);stroke2(f,a.col);
+ c.beginPath();c.moveTo(hip[0]-nx*f*.2,hip[1]-ny*f*.2+1);c.quadraticCurveTo(mx-nx*f*.22,my-ny*f*.22,sh[0]-nx*f*.2,sh[1]-ny*f*.2);c.lineCap='round';c.lineWidth=f*.45;c.strokeStyle=a.belly;c.stroke();
+ c.beginPath();c.ellipse(hip[0]+ux*4,hip[1]+2,f*.42,f*.46,Math.atan2(uy,ux),0,7);c.fillStyle=a.col;c.fill();c.lineWidth=2.5;c.strokeStyle=OUT;c.stroke();
+ leg(hR,feet(hR,hip[0],0,0),a.col,0);
+ const hv=R(hr*.55,-(f*.32+hr*.72),p.neck);const hx=sh[0]+hv[0],hy=sh[1]+hv[1];
+ let nf=feet(sR,sh[0],PI/2,1);
+ if(s.wav>.01){const wx=sh[0]+len*.5,wy=sh[1]-len*.45+Math.sin(s.t*9)*5;nf=[nf[0]+(wx-nf[0])*s.wav,nf[1]+(wy-nf[1])*s.wav]}
+ c.beginPath();c.moveTo(sh[0]-ux*3,sh[1]);c.lineTo(hx-2,hy+hr*.4);stroke2(f*.62,a.col);
+ leg(sR,nf,a.col,1);
+ c.beginPath();c.ellipse(sh[0]+ux*f*.25,sh[1]+f*.08,f*.22,f*.3,0,0,7);c.fillStyle=a.belly;c.fill();
+ c.save();c.translate(hx,hy);c.rotate(p.tilt);
+ const ear=(x,y,rot)=>{c.save();c.translate(x,y);c.rotate(rot);const w=a.ear.w,h=a.ear.h;
+  c.beginPath();c.moveTo(-w,4);c.quadraticCurveTo(-w*.4,-h*.6,0,-h);c.quadraticCurveTo(w*.4,-h*.6,w,4);c.closePath();c.fillStyle=a.col;c.fill();c.lineWidth=2.5;c.strokeStyle=OUT;c.stroke();
+  c.beginPath();c.moveTo(-w*.55,2);c.quadraticCurveTo(-w*.2,-h*.45,0,-h*.72);c.quadraticCurveTo(w*.2,-h*.45,w*.55,2);c.closePath();c.fillStyle=a.inner;c.fill();c.restore()};
+ ear(-hr*.5,-hr*.62,-.47+p.earL-s.twL*.4);ear(hr*.55,-hr*.62,.45+p.earR+s.twR*.4);
+ c.beginPath();c.ellipse(0,0,hr*1.08,hr*.94,0,0,7);c.fillStyle=a.col;c.fill();c.lineWidth=2.5;c.strokeStyle=OUT;c.stroke();
+ const fs=hr*.22;
+ c.beginPath();c.ellipse(fs,hr*.38,hr*.5,hr*.3,0,0,7);c.fillStyle=a.belly;c.fill();
+ const eye=(ex,lid)=>{const er=hr*.25;c.save();c.beginPath();c.ellipse(ex,-hr*.1,er,er*1.08,0,0,7);c.fillStyle=a.eye;c.fill();c.clip();
+  c.beginPath();c.ellipse(ex+er*.15,-hr*.1,er*a.pupil,er*.9,0,0,7);c.fillStyle=OUT;c.fill();
+  c.beginPath();c.arc(ex+er*.4,-hr*.1-er*.45,er*.28,0,7);c.fillStyle='#fff';c.fill();
+  const lv=cl(Math.max(lid,s.blink>0?1:0),0,1);if(lv>0){c.fillStyle=a.col;c.fillRect(ex-er-1,-hr*.1-er*1.1,er*2+2,er*2.2*lv)}
+  c.restore();c.beginPath();c.ellipse(ex,-hr*.1,er,er*1.08,0,0,7);c.lineWidth=2.2;c.strokeStyle=OUT;c.stroke();
+  if(lv>.05){c.beginPath();const ly=-hr*.1-er*1.08+er*2.16*lv;c.moveTo(ex-er,ly);c.lineTo(ex+er,ly);c.lineWidth=2.4;c.stroke()}};
+ eye(fs-hr*.38,p.lidL);eye(fs+hr*.4,p.lidR);
+ const nx2=fs+hr*.04,ny2=hr*.26;
+ c.beginPath();c.moveTo(nx2-4,ny2-2);c.lineTo(nx2+4,ny2-2);c.lineTo(nx2,ny2+3);c.closePath();c.fillStyle='#b5606c';c.fill();c.lineWidth=1.8;c.strokeStyle=OUT;c.stroke();
+ const m=Math.max(p.mouth,s.lvl);const my2=ny2+5;
+ if(m>.08){c.beginPath();c.ellipse(nx2,my2+m*hr*.2,hr*(.15+.1*m),m*hr*.27,0,0,7);c.fillStyle='#5b2230';c.fill();c.lineWidth=2;c.strokeStyle=OUT;c.stroke()}
+ else{c.beginPath();c.moveTo(nx2-6,my2);c.quadraticCurveTo(nx2-3,my2+4,nx2,my2);c.quadraticCurveTo(nx2+3,my2+4,nx2+6,my2);c.lineWidth=2;c.strokeStyle='#8a8399';c.stroke()}
+ c.strokeStyle='rgba(200,195,214,.6)';c.lineWidth=1.3;for(const sg of[-1,1])for(const v of[-2,3]){c.beginPath();c.moveTo(nx2+sg*hr*.4,ny2+3+v*.6);c.lineTo(nx2+sg*hr*1.25,ny2+v*2.2);c.stroke()}
+ c.restore();c.restore();
+ headScreen=[(s.x+s.dir*hx)*K,(hy-hr*1.5)*K]}
+
+// ---------- tour engine ----------
+const dock=document.getElementById('dock'),gate=document.getElementById('gate'),playB=document.getElementById('play'),ct=document.getElementById('ct'),langB=document.getElementById('lang');
+const T={on:false,paused:false,i:0,phase:'idle',lang:'en',mute:false,clock:0,dur:0,gdone:false,autoScroll:false};
+const audio=new Audio();audio.preload='auto';let actx=null,an=null,buf=null;
+function ensureAC(){if(actx||T.mute)return;try{actx=new (window.AudioContext||window.webkitAudioContext)();const src=actx.createMediaElementSource(audio);an=actx.createAnalyser();an.fftSize=512;buf=new Uint8Array(an.fftSize);src.connect(an);an.connect(actx.destination)}catch(e){actx=null}}
+function level(){if(!an)return 0;an.getByteTimeDomainData(buf);let q=0;for(const v of buf){const x=(v-128)/128;q+=x*x}return Math.sqrt(q/buf.length)}
+function say(txt){bub.textContent=txt;bub.lang=T.lang==='hy'?'hy':T.lang==='ru'?'ru':'en';bub.classList.add('on')}
+function hush(){bub.classList.remove('on')}
+const icoPause='<svg viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor"/><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor"/></svg>',icoPlay='<svg viewBox="0 0 20 20"><path d="M5 3 L16 10 L5 17Z" fill="currentColor"/></svg>';
+function ui(){playB.innerHTML=T.paused?icoPlay:icoPause;playB.classList.toggle('hot',T.paused);playB.setAttribute('aria-label',T.paused?'Resume tour':'Pause');ct.textContent=(T.i+1)+' / '+TOUR.length;langB.textContent=T.mute?'TXT':T.lang.toUpperCase()}
+function secTop(id){const el=document.getElementById(id);return el.getBoundingClientRect().top+scrollY-(id==='hero'?60:64)}
+let scrollAnim=null;
+function scrollToY(y,dur){const y0=scrollY,dy=y-y0;if(Math.abs(dy)<4||RM){scrollTo(0,y);return 0}T.autoScroll=true;scrollAnim={y0,dy,t:0,dur};return dur}
+function startStep(i){T.i=i;ui();const st=TOUR[i];hush();T.phase='move';T.gdone=false;s.wave=0;
+ const y=Math.max(0,secTop(st.s));const far=Math.abs(y-scrollY)>40;
+ if(far){scrollToY(y,1.1);s.hop={u:0}}
+ walkTo(cl(st.x*W,60,W-60))}
+function beginTalk(){const st=TOUR[T.i];T.phase='talk';s.tgt=full(st.p);s.dir=s.x>W/2?-1:1;T.clock=0;const txt=LINES[T.lang][T.i];say(txt);
+ if(T.mute){T.dur=Math.max(3.5,txt.split(/\s+/).length/2.4)}else{audio.src='audio/'+T.lang+'/'+T.i+'.mp3';T.dur=0;audio.currentTime=0;audio.play().catch(()=>{T.mute=true;T.dur=Math.max(3.5,txt.split(/\s+/).length/2.4);ui()})}}
+function gesture(name){if(name==='wave'){s.wave=1;setTimeout(()=>s.wave=0,1800)}
+ if(name==='question'){Object.assign(s.tgt,{tailA:PI+1.35,tailCurl:.02,tailQ:.62,tailAmp:.03,lidL:.55,lidR:.05,tilt:.18})}
+ if(name==='squint'){Object.assign(s.tgt,{lidL:.6,lidR:.6,tilt:-.08})}}
+function endStep(){hush();T.phase='gap';T.clock=0}
+function start(lang){gate.hidden=true;dock.hidden=false;if(lang==='mute'){T.mute=true}else{T.mute=false;T.lang=lang;ensureAC();actx&&actx.resume()}
+ try{localStorage.setItem('noirLang',lang)}catch(e){}
+ T.on=true;T.paused=false;startStep(0)}
+function stopTour(){T.on=false;T.phase='idle';audio.pause();hush();dock.hidden=true;scrollAnim=null;T.autoScroll=false;walkTo(40);s.after='loaf'}
+function pause(p){if(!T.on)return;T.paused=p;if(p){audio.pause();scrollAnim=null;T.autoScroll=false}else{if(T.phase==='talk'&&!T.mute)audio.play().catch(()=>{});if(T.phase==='move'||T.phase==='gap')startStep(T.i)}ui()}
+document.querySelectorAll('#gate button').forEach(b=>b.addEventListener('click',()=>{const l=b.dataset.l;if(l==='skip'){gate.hidden=true;stopTour();return}if(l!=='mute')T.lang=l;start(l)}));
+playB.onclick=()=>pause(!T.paused);
+document.getElementById('next').onclick=()=>{audio.pause();T.paused=false;if(T.i<TOUR.length-1)startStep(T.i+1);else stopTour();ui()};
+document.getElementById('stop').onclick=stopTour;
+langB.onclick=()=>{audio.pause();T.paused=true;ui();gate.hidden=false};
+document.getElementById('tourBtn').onclick=()=>{audio.pause();gate.hidden=false};
+const manual=()=>{if(T.on&&!T.paused&&!T.autoScroll)pause(true)};
+addEventListener('wheel',manual,{passive:true});addEventListener('touchmove',manual,{passive:true});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!gate.hidden&&T.on){gate.hidden=true;return}if(['ArrowDown','ArrowUp','PageDown','PageUp',' ','Home','End'].includes(e.key))manual()});
+audio.addEventListener('loadedmetadata',()=>{T.dur=audio.duration});
+audio.addEventListener('ended',()=>{if(T.phase==='talk')endStep()});
+
+function upd(dt){s.t+=dt;
+ if(scrollAnim){scrollAnim.t+=dt;const u=Math.min(1,scrollAnim.t/scrollAnim.dur),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;scrollTo(0,scrollAnim.y0+scrollAnim.dy*e);if(u>=1){scrollAnim=null;setTimeout(()=>T.autoScroll=false,120)}}
+ if(s.hop){s.hop.u+=dt/.7;const u=Math.min(1,s.hop.u);s.y=Math.sin(u*PI)*34;s.pose.tuck=Math.sin(u*PI);if(u>=1){s.hop=null;s.y=0}}
+ if(s.walkTo!==null&&!(T.on&&T.paused)){const v=a.speed*dt,d=s.walkTo-s.x;if(Math.abs(d)<=v){s.x=s.walkTo;s.walkTo=null;if(s.after){s.tgt=full(s.after);s.after=null;s.dir=1}}else{s.x+=Math.sign(d)*v;s.dir=Math.sign(d);s.ph+=v/(a.len*.6)*PI}}
+ if(T.on&&!T.paused){
+  if(T.phase==='move'&&s.walkTo===null&&!scrollAnim&&!s.hop){T.phase='settle';T.clock=0;s.tgt=full(TOUR[T.i].p);s.dir=s.x>W/2?-1:1}
+  else if(T.phase==='settle'){T.clock+=dt;if(T.clock>.45)beginTalk()}
+  else if(T.phase==='talk'){T.clock=T.mute?T.clock+dt:audio.currentTime;const g=TOUR[T.i].g;
+   if(g&&!T.gdone&&T.dur>0&&T.clock/T.dur>=g[1]){T.gdone=true;gesture(g[0])}
+   if(T.mute&&T.clock>=T.dur)endStep()}
+  else if(T.phase==='gap'){T.clock+=dt;if(T.clock>.6){if(T.i<TOUR.length-1)startStep(T.i+1);else{T.on=false;T.phase='idle';dock.hidden=true;s.tgt=full('loaf');Object.assign(s.tgt,{lidL:.6,lidR:.6})}}}}
+ // mouth
+ let tl=0;if(T.phase==='talk'&&!T.paused){tl=T.mute?(Math.sin(s.t*17)*.5+.5)*(Math.sin(s.t*5.3)*.3+.7)*.6:cl(level()*5,0,1)}
+ s.lvl+=(tl-s.lvl)*.45;
+ const kk=1-Math.exp(-dt*a.k);for(const f in s.tgt)s.pose[f]+=(s.tgt[f]-s.pose[f])*kk;
+ s.wav+=((s.wave?1:0)-s.wav)*kk;
+ s.nb-=dt;if(s.nb<0){s.blink=.14;s.nb=2+Math.random()*3.5}if(s.blink>0)s.blink-=dt;
+ if(Math.random()<dt*.4)s.twL=.5;if(Math.random()<dt*.3)s.twR=.5;s.twL*=Math.exp(-dt*8);s.twR*=Math.exp(-dt*8);
+ const r=st.getBoundingClientRect();{const hw=Math.min(bub.offsetWidth,innerWidth-24)/2+12;bub.style.left=cl(headScreen[0],hw,innerWidth-hw)+'px'};bub.style.top='auto';bub.style.bottom=(r.height-headScreen[1]+8)+'px'}
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;upd(dt);draw();requestAnimationFrame(loop)}
+// entrance: Noir walks in and sits under the dialog
+walkTo(Math.min(W*.5,W-80));s.after='sit';
+requestAnimationFrame(loop);
+}
+</script>
+</body>
 </html>
