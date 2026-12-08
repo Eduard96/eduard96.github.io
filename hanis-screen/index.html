@@ -202,6 +202,39 @@ function channelPeaks(c){const n=N*N;return MIX.map(([ch,fn,kind])=>{const a=new
 const chanLog=[];
 function bestChannel(list){return list.reduce((a,b)=>b.prom>a.prom?b:a)}
 
+/* ---------- «почерк экрана»: потолок резкости, диагональные штрихи, плавный перепад яркости ---------- */
+function bandFeatures(g){let m=0;for(const v of g)m+=v;m/=g.length;
+  const RE=new Float64Array(N*N),IM=new Float64Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)RE[y*N+x]=(g[y*N+x]-m)*hann[x]*hann[y];
+  const r=new Float64Array(N),i=new Float64Array(N);
+  for(let y=0;y<N;y++){for(let x=0;x<N;x++){r[x]=RE[y*N+x];i[x]=IM[y*N+x]}fft(r,i);for(let x=0;x<N;x++){RE[y*N+x]=r[x];IM[y*N+x]=i[x]}}
+  for(let x=0;x<N;x++){for(let y=0;y<N;y++){r[y]=RE[y*N+x];i[y]=IM[y*N+x]}fft(r,i);for(let y=0;y<N;y++){RE[y*N+x]=r[y];IM[y*N+x]=i[y]}}
+  let mid=0,hi=0,dg=0,hv=0;
+  for(let ky=-N/2+1;ky<N/2;ky++)for(let kx=0;kx<N/2;kx++){const rr=Math.hypot(kx,ky);if(rr<10)continue;const idx=((ky+N)%N)*N+kx;const p=RE[idx]**2+IM[idx]**2;
+    if(rr<40)mid+=p;else hi+=p;
+    if(rr<60){const a=(Math.atan2(ky,kx)*180/Math.PI+180)%180;if(Math.abs(a-45)<15||Math.abs(a-135)<15)dg+=p;else if(a<15||a>165||Math.abs(a-90)<15)hv+=p}}
+  return{hiMid:hi/Math.max(mid,1e-9),diag:dg/Math.max(hv,1e-9)}}
+function planeSpread(src){const w=64,h=48,c=ctxOf(w,h);c.drawImage(src,0,0,w,h);const d=c.getImageData(0,0,w,h).data;
+  /* плоскость a+bx+cy по яркости: насколько свет плавно меняется через весь кадр */
+  let S=0,Sx=0,Sy=0,Sxx=0,Syy=0,Sxy=0,Sv=0,Sxv=0,Syv=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=.299*d[(y*w+x)*4]+.587*d[(y*w+x)*4+1]+.114*d[(y*w+x)*4+2];const X=x/w-.5,Y=y/h-.5;
+    S++;Sx+=X;Sy+=Y;Sxx+=X*X;Syy+=Y*Y;Sxy+=X*Y;Sv+=v;Sxv+=X*v;Syv+=Y*v}
+  const sol=gaussSolve([[S,Sx,Sy],[Sx,Sxx,Sxy],[Sy,Sxy,Syy]],[Sv,Sxv,Syv]);if(!sol)return 0;
+  const spread=Math.abs(sol[1])+Math.abs(sol[2]);return spread/Math.max(sol[0],1)}
+function handwriting(bmp,W2,H2,span){
+  const f=[];for(let iy=-1;iy<=1;iy++)for(let ix=-1;ix<=1;ix++){const sx=Math.round(W2/2+ix*span-N/2),sy=Math.round(H2/2+iy*span-N/2);f.push(bandFeatures(cropGray(bmp,sx,sy)))}
+  const hiMid=median(f.map(x=>x.hiMid)),diag=median(f.map(x=>x.diag)),grad=planeSpread(bmp);
+  /* пороги предварительные: по одной паре «ткань вживую / та же ткань с экрана» */
+  const T={hiMid:.025,diag:.95,grad:.4};
+  const signs=[hiMid<T.hiMid,diag>T.diag,grad>T.grad];const n=signs.filter(Boolean).length;
+  raw.handwriting={fineDetail:+hiMid.toFixed(4),diagonalToStraight:+diag.toFixed(2),smoothGradient:+grad.toFixed(2),thresholds:T,signs:n};
+  const txt=`Тонкие детали: ${hiMid.toFixed(3)} ${signs[0]?'— мало, похоже на потолок резкости экрана':'— есть'} (порог ${T.hiMid}).
+Диагональные штрихи к прямым: ${diag.toFixed(2)} ${signs[1]?'— много, похоже на муар':'— норма'} (порог ${T.diag}).
+Плавный перепад яркости по кадру: ${(grad*100).toFixed(0)}% ${signs[2]?'— сильный, похоже на экран под углом':'— слабый'} (порог ${T.grad*100}%).
+Пороги предварительные, по одной паре снимков.`;
+  if(n>=2)add('hand','Почерк экрана: резкость, штрихи, перепад','fail',`Совпало ${n} из 3.\n`+txt,true);
+  else add('hand','Почерк экрана: резкость, штрихи, перепад',n===1?'unclear':'pass',`Совпало ${n} из 3.\n`+txt);
+}
+
 /* ---------- 3б. Снимок в полном разрешении сенсора ---------- */
 function cropGray(src,sx,sy){const c=ctxOf(N,N);c.drawImage(src,sx,sy,N,N,0,0,N,N);const d=c.getImageData(0,0,N,N).data;const g=new Float64Array(N*N);for(let i=0,j=0;i<d.length;i+=4,j++)g[j]=.299*d[i]+.587*d[i+1]+.114*d[i+2];return g}
 async function stepPhoto(){
@@ -214,6 +247,7 @@ async function stepPhoto(){
     const ps=[];const span=Math.min(W2,H2)*.15;
     for(let iy=-1;iy<=1;iy++)for(let ix=-1;ix<=1;ix++){const sx=Math.round(W2/2+ix*span-N/2),sy=Math.round(H2/2+iy*span-N/2);
       const cp=channelPeaks(cropRGB(bmp,sx,sy));chanLog.push(cp);ps.push(bestChannel(cp));hint(`Разбираю снимок по цветам: ${ps.length}/9`);await sleep(0)}
+    handwriting(bmp,W2,H2,span);
     bmp.close&&bmp.close();
     const best=ps.reduce((a,b)=>b.prom>a.prom?b:a),strongN=ps.filter(p=>p.prom>GRID).length;
     /* какой канал сильнее всего показывает решётку, по всем 9 участкам */
