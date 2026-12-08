@@ -86,7 +86,7 @@ function spectrumPeak(g){let m=0;for(const v of g)m+=v;m/=g.length;
   for(let y=0;y<N;y++){for(let x=0;x<N;x++){r[x]=RE[y*N+x];i[x]=IM[y*N+x]}fft(r,i);for(let x=0;x<N;x++){RE[y*N+x]=r[x];IM[y*N+x]=i[x]}}
   for(let x=0;x<N;x++){for(let y=0;y<N;y++){r[y]=RE[y*N+x];i[y]=IM[y*N+x]}fft(r,i);for(let y=0;y<N;y++){RE[y*N+x]=r[y];IM[y*N+x]=i[y]}}
   /* сетка сжатия видео (квадраты 8×8 и 16×16) даёт пики в узлах кратных 16/32 — это узор самой камеры, его пропускаю */
-  const codec=k=>{const a=((k%16)+16)%16;return a<=1||a>=15};
+  const codec=k=>{const a=((k%16)+16)%16;return a<=2||a>=14};
   let best=0,bx=0,by=0;const mags=[],cand=[];
   for(let ky=-N/2+1;ky<N/2;ky++)for(let kx=0;kx<N/2;kx++){const rr=Math.hypot(kx,ky);if(rr<16)continue;if(codec(kx)&&codec(ky))continue;
     const idx=((ky+N)%N)*N+kx;const mg=Math.hypot(RE[idx],IM[idx]);
@@ -202,6 +202,12 @@ function channelPeaks(c){const n=N*N;return MIX.map(([ch,fn,kind])=>{const a=new
 const chanLog=[];
 function bestChannel(list){return list.reduce((a,b)=>b.prom>a.prom?b:a)}
 
+/* решение небольшой системы уравнений (метод Гаусса) */
+function gaussSolve(A,b){const n=b.length;const M=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-12)return null;[M[c],M[p]]=[M[p],M[c]];
+    for(let r=0;r<n;r++){if(r===c)continue;const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}
+  return M.map((r,i)=>r[n]/r[i])}
+
 /* ---------- «почерк экрана»: потолок резкости, диагональные штрихи, плавный перепад яркости ---------- */
 function bandFeatures(g){let m=0;for(const v of g)m+=v;m/=g.length;
   const RE=new Float64Array(N*N),IM=new Float64Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)RE[y*N+x]=(g[y*N+x]-m)*hann[x]*hann[y];
@@ -247,7 +253,7 @@ async function stepPhoto(){
     const ps=[];const span=Math.min(W2,H2)*.15;
     for(let iy=-1;iy<=1;iy++)for(let ix=-1;ix<=1;ix++){const sx=Math.round(W2/2+ix*span-N/2),sy=Math.round(H2/2+iy*span-N/2);
       const cp=channelPeaks(cropRGB(bmp,sx,sy));chanLog.push(cp);ps.push(bestChannel(cp));hint(`Разбираю снимок по цветам: ${ps.length}/9`);await sleep(0)}
-    handwriting(bmp,W2,H2,span);
+    try{handwriting(bmp,W2,H2,span)}catch(e){add('hand','Почерк экрана: резкость, штрихи, перепад','na','Сбой расчёта: '+e.message)}
     bmp.close&&bmp.close();
     const best=ps.reduce((a,b)=>b.prom>a.prom?b:a),strongN=ps.filter(p=>p.prom>GRID).length;
     /* какой канал сильнее всего показывает решётку, по всем 9 участкам */
