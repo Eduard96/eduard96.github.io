@@ -190,10 +190,15 @@ async function stepApproach(){
 /* ---------- цветовые каналы: живая фактура одинакова в R,G,B, субпиксели экрана сдвинуты ---------- */
 function cropRGB(src,sx,sy){const c=ctxOf(N,N);c.drawImage(src,sx,sy,N,N,0,0,N,N);const d=c.getImageData(0,0,N,N).data;
   const r=new Float64Array(N*N),g=new Float64Array(N*N),b=new Float64Array(N*N);for(let i=0,j=0;i<d.length;i+=4,j++){r[j]=d[i];g[j]=d[i+1];b[j]=d[i+2]}return{r,g,b}}
-const CH=['Y','R','G','B','R−G','B−G','R−B'];
-function channelPeaks(c){const n=N*N,y=new Float64Array(n),rg=new Float64Array(n),bg=new Float64Array(n),rb=new Float64Array(n);
-  for(let i=0;i<n;i++){y[i]=.299*c.r[i]+.587*c.g[i]+.114*c.b[i];rg[i]=c.r[i]-c.g[i];bg[i]=c.b[i]-c.g[i];rb[i]=c.r[i]-c.b[i]}
-  return[y,c.r,c.g,c.b,rg,bg,rb].map((a,k)=>({ch:CH[k],...spectrumPeak(a)}))}
+/* одиночные цвета, пары (сумма и разность), тройки (один цвет против двух других) и все вместе */
+const MIX=[
+  ['Y',(r,g,b)=>.299*r+.587*g+.114*b,'all'],['R+G+B',(r,g,b)=>r+g+b,'all'],
+  ['R',(r,g,b)=>r,'one'],['G',(r,g,b)=>g,'one'],['B',(r,g,b)=>b,'one'],
+  ['R+G',(r,g,b)=>r+g,'sum'],['G+B',(r,g,b)=>g+b,'sum'],['R+B',(r,g,b)=>r+b,'sum'],
+  ['R−G',(r,g,b)=>r-g,'diff'],['B−G',(r,g,b)=>b-g,'diff'],['R−B',(r,g,b)=>r-b,'diff'],
+  ['2G−R−B',(r,g,b)=>2*g-r-b,'diff'],['2R−G−B',(r,g,b)=>2*r-g-b,'diff'],['2B−R−G',(r,g,b)=>2*b-r-g,'diff']];
+const CH=MIX.map(m=>m[0]);
+function channelPeaks(c){const n=N*N;return MIX.map(([ch,fn,kind])=>{const a=new Float64Array(n);for(let i=0;i<n;i++)a[i]=fn(c.r[i],c.g[i],c.b[i]);return{ch,kind,...spectrumPeak(a)}})}
 const chanLog=[];
 function bestChannel(list){return list.reduce((a,b)=>b.prom>a.prom?b:a)}
 
@@ -217,8 +222,8 @@ async function stepPhoto(){
     live(`снимок ${W2}×${H2}\nпик ×${best.prom.toFixed(0)} (${best.ch})`);
     const chTxt=perCh.map(c=>`${c.ch} ×${c.max}`).join(', ');
     /* цветная решётка: в разности каналов узор сильнее, чем в яркости (экран ×1.2–1.7, ткань ×0.14 на модели) */
-    const col=chanLog.slice(-9).map(cp=>{const y=cp[0].prom,d=Math.max(cp[4].prom,cp[5].prom,cp[6].prom);return{d,ratio:d/Math.max(y,1)}});
-    const colorN=col.filter(c=>c.d>250&&c.ratio>.8).length;raw.photo.colorLattice=col.map(c=>({diff:Math.round(c.d),ratio:+c.ratio.toFixed(2)}));
+    const col=chanLog.slice(-9).map(cp=>{const y=cp[0].prom,dd=cp.filter(p=>p.kind==='diff').reduce((a,b)=>b.prom>a.prom?b:a);return{d:dd.prom,ch:dd.ch,ratio:dd.prom/Math.max(y,1)}});
+    const colorN=col.filter(c=>c.d>250&&c.ratio>.8).length;raw.photo.colorLattice=col.map(c=>({ch:c.ch,diff:Math.round(c.d),ratio:+c.ratio.toFixed(2)}));
     if(colorN>=2&&strongN<2){add('photo','Пиксели на снимке полного разрешения','fail',`Цветная решётка в ${colorN} из 9 участков: в разности цветов узор сильнее, чем в яркости (до ×${Math.max(...col.map(c=>c.ratio)).toFixed(1)}). Живая фактура одинакова во всех цветах, а красные, зелёные и синие точки экрана сдвинуты — это субпиксели.\nПо каналам: ${chTxt}`,true)}
     else if(strongN>=2)add('photo','Пиксели на снимке полного разрешения','fail',`На снимке ${W2}×${H2} ровная решётка в ${strongN} из 9 участков, сильнее всего в канале ${best.ch}: ×${Math.round(best.prom)} (порог ×${GRID}). Это субпиксели экрана.\nПо каналам: ${chTxt}`,true);
     else add('photo','Пиксели на снимке полного разрешения',best.prom>GRID/2?'unclear':'pass',`Снимок ${W2}×${H2}: лучший пик ×${Math.round(best.prom)} в канале ${best.ch} (порог ×${GRID}).\nПо каналам: ${chTxt}`);
