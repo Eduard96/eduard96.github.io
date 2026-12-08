@@ -275,7 +275,7 @@ hy:["Բարև։ Ես Նուարն եմ։ Ես ոչ մի բանի խոսքով չ
 // tour: section, x (0..1 of width), pose, gesture [name, at fraction of line]
 const TOUR=[
  {el:'#pE',at:.45,fx:.5,dy:r=>r.height*.2,p:'sit'},
- {el:'.qmark',at:.42,fx:.535,dy:r=>r.height*.075,p:'sit',g:['wave',.15]},
+ {el:'.qmark',at:.42,fx:.51,dy:r=>r.height*.745,p:'sit',g:['wave',.15]},
  {el:'#think .step',at:.55,fx:.72,dy:()=>0,p:'stand',g:['wave',.5]},
  {el:'#shapes .loop:nth-child(2)',at:.55,fx:.5,dy:()=>0,p:'sit'},
  {el:'#process .lab.still',at:.55,fx:.55,dy:()=>0,p:'sit',g:['question',.62]},
@@ -290,7 +290,7 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const a={len:68,fat:30,L:37,hr:20,col:'#2b2836',belly:'#3a3647',inner:'#6b5a6e',eye:'#c9d94a',pupil:.22,lid:.2,tail:{len:76,w:9},ear:{w:13,h:17},k:5,speed:95};
 const PZ={
  stand:{hipH:a.L*.97,shH:a.L*1.02,frontX:0,backX:0,arch:-2,neck:0,tailA:PI+.75,tailCurl:.07,tailQ:0,tailAmp:.12,mouth:0,tilt:0,earL:0,earR:0,lidL:a.lid,lidR:a.lid,tuck:0},
- sit:{hipH:a.fat*.45,shH:a.L*1.4,frontX:-2,backX:a.len*.42,arch:3,neck:-.15,tailA:PI-.2,tailCurl:-.2,tailAmp:.05},
+ sit:{hipH:a.fat*.45,shH:a.L*1.3,frontX:-2,backX:a.len*.42,arch:3,neck:-.15,tailA:PI-.2,tailCurl:-.2,tailAmp:.05},
  loaf:{hipH:a.fat*.45,shH:a.fat*.5,frontX:a.len*.3,backX:a.len*.35,arch:5,neck:.05,tailA:PI-.15,tailCurl:-.15,tailAmp:.04,lidL:.5,lidR:.5},
  crouch:{hipH:a.L*.72,shH:a.L*.5,frontX:5,backX:4,arch:-1,neck:.15,tailA:PI+.15,tailCurl:0,tailAmp:.1}};
 const full=n=>Object.assign({},PZ.stand,PZ[n]||{});
@@ -301,7 +301,7 @@ let K=1.4,W=600,H=140;
 function size(){const r=st.getBoundingClientRect(),d=devicePixelRatio||1;K=cl(r.width/820,.95,1.45);W=r.width/K;H=r.height/K;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
 new ResizeObserver(size).observe(st);size();
 
-const s={G:100,perch:null,jmp:null,x:-80,dir:1,ph:0,y:0,pose:full('stand'),tgt:full('stand'),t:0,blink:0,nb:2,walkTo:null,wave:0,wav:0,talk:0,lvl:0,twL:0,twR:0,hop:null};
+const s={G:100,perch:null,jmp:null,air:0,vy:0,pitch:0,wig:0,x:-80,dir:1,ph:0,y:0,pose:full('stand'),tgt:full('stand'),t:0,blink:0,nb:2,walkTo:null,wave:0,wav:0,talk:0,lvl:0,twL:0,twR:0,hop:null};
 function walkTo(x){s.walkTo=x;s.tgt=full('stand');s.dir=x>s.x?1:-1}
 
 // ---------- drawing ----------
@@ -313,18 +313,19 @@ let headScreen=[0,0];
 function draw(){const G=s.G,p=s.pose,f=a.fat*(1+.02*Math.sin(s.t*2.2)),len=a.len,L=a.L,hr=a.hr,d=devicePixelRatio||1;
  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);
  c.setTransform(d*K,0,0,d*K,0,0);
- c.fillStyle='rgba(30,28,43,.14)';c.beginPath();c.ellipse(s.x,G+3,Math.max(6,len*.75-s.y*.3),4.5,0,0,7);c.fill();
+ c.fillStyle='rgba(30,28,43,.14)';c.beginPath();if(s.air<.5)c.ellipse(s.x,G+3,len*.75,4.5,0,0,7);c.fill();
  c.save();c.translate(s.x,0);c.scale(s.dir,1);
  c.shadowColor='rgba(30,28,43,.0)';
  const walking=s.walkTo!==null;const bob=walking?Math.abs(Math.sin(s.ph))*1.6:0;
  let hip=[-len/2,G-p.hipH-s.y-bob],sh=[len/2,G-p.shH-s.y-bob];
- const dy=cl(hip[1]-sh[1],-len*.95,len*.95),dx=Math.sqrt(len*len-dy*dy);hip[0]=-dx/2;sh[0]=dx/2;
+ const dy=cl(hip[1]-sh[1],-len*.95,len*.95),dx=Math.sqrt(len*len-dy*dy);hip[0]=-dx/2+(s.wig||0);sh[0]=dx/2;
+ if(s.air>.01){const cx=(hip[0]+sh[0])/2,cy=(hip[1]+sh[1])/2,pa=-s.pitch*s.air;for(const q of[hip,sh]){const r=R(q[0]-cx,q[1]-cy,pa);q[0]=cx+r[0];q[1]=cy+r[1]}}
  const ux=(sh[0]-hip[0])/len,uy=(sh[1]-hip[1])/len,nx=uy,ny=-ux;
  const feet=(root,base,off,front)=>{let fx=base+(front?p.frontX:p.backX),fy=G;
   if(walking){const q=s.ph+off;fx+=-Math.cos(q)*len*.22;fy-=Math.max(0,Math.sin(q))*7}
-  fy-=s.y*(.35+.4*p.tuck);if(p.tuck>.05)fx+=(root[0]-fx)*p.tuck*.5;return[fx,Math.min(fy,G)]};
+  fy=Math.min(fy,G);if(s.air>.01){const k=cl((s.vy+150)/300,0,1);const ax=front?root[0]+L*(.45+.15*k):root[0]-L*(.8-.65*k),ay=root[1]+L*(front?.35+.45*k:.55+.05*k);fx+=(ax-fx)*s.air;fy+=(ay-fy)*s.air}return[fx,fy]};
  const lw=Math.max(7,f*.3),far='#211f2a';
- const leg=(root,ft,col,front)=>{c.beginPath();c.moveTo(root[0],root[1]);ik(root[0],root[1],ft[0],ft[1],L*1.05,front?1:-1);stroke2(lw,col);
+ const leg=(root,ft0,col,front)=>{const mx0=L*(front?1.3:1.08),ddx=ft0[0]-root[0],ddy=ft0[1]-root[1],dd=Math.hypot(ddx,ddy)||1,ft=dd>mx0?[root[0]+ddx/dd*mx0,root[1]+ddy/dd*mx0]:ft0;c.beginPath();c.moveTo(root[0],root[1]);ik(root[0],root[1],ft[0],ft[1],L*1.05,front?1:-1);stroke2(lw,col);
   c.beginPath();c.ellipse(ft[0]+(front?2:1),ft[1]-3,lw*.62,lw*.42,0,0,7);c.fillStyle=col;c.fill();c.lineWidth=2.5;c.strokeStyle=OUT;c.stroke()};
  const hR=[hip[0],hip[1]+f*.12],sR=[sh[0]-ux*4,sh[1]+f*.2];
  {const n=12,sl=a.tail.len/n;let x=hip[0]-ux*f*.32,y=hip[1]-uy*f*.32+2,ang=p.tailA;const pts=[[x,y]];
@@ -372,9 +373,15 @@ function draw(){const G=s.G,p=s.pose,f=a.fat*(1+.02*Math.sin(s.t*2.2)),len=a.len
 const QUIPS={"en": ["Fine. You clearly know him better. I'm off.", "Hmm. It's rude to interrupt a cat.", "Scrolling on your own? Bold. I'll be over there.", "I was just getting to the good part. Never mind.", "Ah, an independent thinker. He'd like you.", "Go ahead. I'll sit here and pretend I'm not offended.", "You skipped my question. How very human.", "Fine. Explore. Call me if something doesn't fit.", "I see. You prefer reading to listening. Respect.", "Off you go, then. I'll wait. Cats are good at waiting."], "ru": ["Ладно, ты его лучше знаешь. Я пошёл.", "Хмм. Неприлично перебивать кота.", "Листаешь сам? Смело. Я буду вон там.", "Я как раз подходил к самому интересному. Ну и ладно.", "О, самостоятельный мыслитель. Ты бы ему понравился.", "Давай-давай. А я посижу и сделаю вид, что не обиделся.", "Ты пропустил мой вопрос. Как это по-человечески.", "Ладно, исследуй. Позови, если что-то не сойдётся.", "Понятно. Ты больше любишь читать, чем слушать. Уважаю.", "Ну иди. Я подожду. Коты умеют ждать."], "hy": ["Լավ, դու նրան ավելի լավ ես ճանաչում։ Ես գնացի։", "Հմմ։ Կատվին ընդհատելն անքաղաքավարի է։", "Ինքդ ես թերթում։ Համարձակ է։ Ես այնտեղ կլինեմ։", "Ես հենց ամենահետաքրքիր մասին էի հասնում։ Դե լավ։", "Օ՜, ինքնուրույն մտածող։ Նա քեզ կհավաներ։", "Շարունակիր։ Իսկ ես կնստեմ ու կձևացնեմ, թե չեմ նեղացել։", "Դու բաց թողեցիր իմ հարցը։ Ինչ մարդկային է։", "Լավ, ուսումնասիրիր։ Կանչիր ինձ, եթե ինչ-որ բան չհամապատասխանի։", "Հասկանալի է։ Դու կարդալն ավելի ես սիրում, քան լսելը։ Հարգում եմ։", "Դե գնա։ Ես կսպասեմ։ Կատուները լավ են սպասում։"]};const LEAVE=[0,2,9];
 const dock=document.getElementById('dock'),gate=document.getElementById('gate'),playB=document.getElementById('play'),ct=document.getElementById('ct'),langB=document.getElementById('lang');
 const T={on:false,paused:false,i:0,phase:'idle',lang:'en',mute:false,clock:0,dur:0,gdone:false,autoScroll:false,quip:-1,qdone:new Set(),after:null};
-const audio=new Audio();audio.preload='auto';let actx=null,an=null,buf=null;
-function ensureAC(){if(actx||T.mute)return;try{actx=new (window.AudioContext||window.webkitAudioContext)();const src=actx.createMediaElementSource(audio);an=actx.createAnalyser();an.fftSize=512;buf=new Uint8Array(an.fftSize);src.connect(an);an.connect(actx.destination)}catch(e){actx=null}}
-function level(){if(!an)return 0;an.getByteTimeDomainData(buf);let q=0;for(const v of buf){const x=(v-128)/128;q+=x*x}return Math.sqrt(q/buf.length)}
+let actx=null,an=null,buf=null,cur=null;const BUF={};
+function ensureAC(){if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)();an=actx.createAnalyser();an.fftSize=512;buf=new Uint8Array(an.fftSize);an.connect(actx.destination)}catch(e){actx=null}}if(actx&&actx.state!=='running')actx.resume().catch(()=>{})}
+function load(k){if(!BUF[k])BUF[k]=fetch('audio/'+k+'.mp3').then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).then(b=>new Promise((res,rej)=>actx.decodeAudioData(b,res,rej))).catch(err=>{delete BUF[k];throw err});return BUF[k]}
+function preload(l){if(!actx)return;for(let i=0;i<10;i++){load(l+'/'+i).catch(()=>{});load(l+'/q'+i).catch(()=>{})}}
+function stopClip(){if(cur){if(cur.src){cur.src.onended=null;try{cur.src.stop()}catch(e){}}cur=null}}
+function playClip(k,onEnd,onFail){stopClip();if(!actx){onFail();return}const tok={};cur={tok};ensureAC();
+ const go=(tries)=>load(k).then(b=>{if(!cur||cur.tok!==tok)return;const src=actx.createBufferSource();src.buffer=b;src.connect(an);cur.src=src;cur.t0=actx.currentTime;cur.dur=b.duration;T.dur=b.duration;src.onended=()=>{if(cur&&cur.src===src){cur=null;onEnd()}};src.start()}).catch(()=>{if(!cur||cur.tok!==tok)return;if(tries>0)setTimeout(()=>go(tries-1),400);else{cur=null;onFail()}});go(2)}
+function clipTime(){return cur&&cur.src?actx.currentTime-cur.t0:0}
+function level(){if(!an||!cur||!cur.src)return 0;an.getByteTimeDomainData(buf);let q=0;for(const v of buf){const x=(v-128)/128;q+=x*x}return Math.sqrt(q/buf.length)}
 function say(txt){bub.textContent=txt;bub.lang=T.lang;bub.classList.add('on')}
 function hush(){bub.classList.remove('on')}
 const icoPause='<svg viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor"/><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor"/></svg>',icoPlay='<svg viewBox="0 0 20 20"><path d="M5 3 L16 10 L5 17Z" fill="currentColor"/></svg>';
@@ -382,78 +389,88 @@ function ui(){playB.innerHTML=T.paused?icoPlay:icoPause;playB.classList.toggle('
 const floorG=()=>H-6;
 function rectOf(el){return el.getClientRects()[0]||el.getBoundingClientRect()}
 function perchPos(p){const r=rectOf(p.el);return[(r.left+p.fx*r.width)/K,(r.top+p.dy(r))/K,r]}
-function jumpTo(tgt,then){s.jmp={ph:0,c:0,tgt,then};s.walkTo=null;s.tgt=full('crouch')}
+function jumpTo(tgt,then){s.jmp={ph:'prep',c:0,tgt,then};s.walkTo=null;s.tgt=full('crouch')}
 function hopDown(then){const x=s.x;s.perch=null;jumpTo(()=>[x+s.dir*20,floorG()],then)}
 let scrollAnim=null;
 function scrollToY(y,dur){const y0=scrollY,dy=y-y0;if(Math.abs(dy)<4||RM){scrollTo(0,y);return}T.autoScroll=true;scrollAnim={y0,dy,t:0,dur}}
 function applyPose(st){s.tgt=full(st.p);if(s.perch&&st.p==='sit')Object.assign(s.tgt,{tailA:PI*.6,tailCurl:-.03,tailAmp:.1});s.dir=s.x*K>innerWidth/2?-1:1}
-function startStep(i){T.i=i;ui();hush();T.gdone=false;s.wave=0;audio.pause();
+function startStep(i){T.i=i;ui();hush();T.gdone=false;s.wave=0;stopClip();T.silent=false;
  const st=TOUR[i],el=document.querySelector(st.el);const r=rectOf(el);
  const yWant=cl(r.top+scrollY-innerHeight*st.at,0,document.documentElement.scrollHeight-innerHeight);
  const perch={el,fx:st.fx,dy:st.dy};
  const up=()=>{T.phase='jump';jumpTo(()=>perchPos(perch),()=>{s.perch=perch;T.phase='settle';T.clock=0;applyPose(st)})};
  const go=()=>{if(Math.abs(yWant-scrollY)<30){up();return}T.phase='scroll';scrollToY(yWant,1.1);T.after=up;walkTo(cl(perchPos(perch)[0],40,W-40))};
  if(s.perch&&Math.abs(yWant-scrollY)>=30){T.phase='jump';hopDown(go)}else go()}
-function beginTalk(){T.phase='talk';T.clock=0;const txt=LINES[T.lang][T.i];say(txt);
- if(T.mute){T.dur=Math.max(3.5,txt.split(/\s+/).length/2.4)}else{audio.src='audio/'+T.lang+'/'+T.i+'.mp3';T.dur=0;audio.play().catch(()=>{T.mute=true;T.dur=Math.max(3.5,txt.split(/\s+/).length/2.4);ui()})}}
+const wordsDur=t=>Math.max(3,t.split(/\s+/).length/2.4);
+function beginTalk(){T.phase='talk';T.clock=0;const txt=LINES[T.lang][T.i];say(txt);T.silent=T.mute;T.dur=wordsDur(txt);
+ if(!T.mute)playClip(T.lang+'/'+T.i,()=>{if(T.phase==='talk')endStep()},()=>{T.silent=true;T.clock=0})}
 function gesture(name){if(name==='wave'){s.wave=1;setTimeout(()=>s.wave=0,1800)}
  if(name==='question'){Object.assign(s.tgt,{tailA:PI+1.35,tailCurl:.02,tailQ:.62,tailAmp:.03,lidL:.55,lidR:.05,tilt:.18})}
  if(name==='squint'){Object.assign(s.tgt,{lidL:.6,lidR:.6,tilt:-.08})}}
 function endStep(){hush();T.phase='gap';T.clock=0}
-function start(lang){gate.hidden=true;dock.hidden=false;if(lang==='mute'){T.mute=true}else{T.mute=false;T.lang=lang;ensureAC();actx&&actx.resume()}
+function start(lang){gate.hidden=true;dock.hidden=false;if(lang==='mute'){T.mute=true;stopClip()}else{T.mute=false;T.lang=lang;ensureAC();preload(lang)}
  const keep=T.on;T.on=true;T.paused=false;if(s.x<-40)s.x=-60;startStep(keep?T.i:0)}
 function toCorner(){const go=()=>{walkTo(50);s.after='loaf'};if(s.perch)hopDown(go);else go()}
-function stopTour(){T.on=false;T.phase='idle';audio.pause();hush();dock.hidden=true;scrollAnim=null;T.autoScroll=false;toCorner()}
-function interrupt(){T.paused=true;audio.pause();scrollAnim=null;T.autoScroll=false;ui();
- let pool=[...Array(10).keys()].filter(k=>!T.qdone.has(k));if(!pool.length){T.qdone.clear();pool=[...Array(10).keys()]}
- const q=pool[Math.floor(Math.random()*pool.length)];T.qdone.add(q);T.quip=q;T.phase='quip';T.clock=0;
+function stopTour(){T.on=false;T.phase='idle';stopClip();hush();dock.hidden=true;scrollAnim=null;T.autoScroll=false;toCorner()}
+function nextQuip(){let q=[];try{q=JSON.parse(localStorage.getItem('noirQ')||'[]')}catch(e){}
+ if(!Array.isArray(q)||!q.length){const last=T.quip;q=[...Array(10).keys()];for(let i=q.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[q[i],q[j]]=[q[j],q[i]]}if(q[0]===last)q.push(q.shift())}
+ const n=q.shift();try{localStorage.setItem('noirQ',JSON.stringify(q))}catch(e){}return n}
+function interrupt(){T.paused=true;stopClip();if(actx&&actx.state!=='running')actx.resume().catch(()=>{});scrollAnim=null;T.autoScroll=false;ui();
+ const q=nextQuip();T.quip=q;T.phase='quip';T.clock=0;
  if(!s.jmp){s.tgt=Object.assign(full(s.perch?'sit':'stand'),{lidL:.55,lidR:.08,tilt:.15});if(s.perch)s.tgt.tailA=PI*.6}
- const txt=QUIPS[T.lang][q];say(txt);
- if(T.mute){T.dur=Math.max(2.2,txt.split(/\s+/).length/2.4)}else{audio.src='audio/'+T.lang+'/q'+q+'.mp3';T.dur=0;audio.play().catch(()=>{T.mute=true;T.dur=2.6})}}
+ const txt=QUIPS[T.lang][q];say(txt);T.silent=T.mute;T.dur=Math.max(2.2,txt.split(/\s+/).length/2.4);
+ if(!T.mute)playClip(T.lang+'/q'+q,()=>{if(T.phase==='quip')afterQuip()},()=>{T.silent=true;T.clock=0})}
 function afterQuip(){hush();T.phase='left';const leave=LEAVE.includes(T.quip);const go=()=>{if(leave){walkTo(-140)}else{walkTo(50);s.after='loaf'}};if(s.perch)hopDown(go);else if(s.jmp){const j=s.jmp,th=j.then;j.then=()=>{th&&0;go()}}else go()}
-function pause(p){if(!T.on)return;if(p){T.paused=true;audio.pause();scrollAnim=null;T.autoScroll=false;ui();return}
- T.paused=false;ui();if(T.phase==='talk'&&!T.mute){audio.play().catch(()=>{});return}if(T.phase==='talk')return;
- audio.pause();hush();if(s.x<-40)s.x=-60;startStep(T.i)}
+function pause(p){if(!T.on)return;if(p){T.paused=true;if(actx&&cur)actx.suspend().catch(()=>{});scrollAnim=null;T.autoScroll=false;ui();return}
+ T.paused=false;ui();ensureAC();if(T.phase==='talk')return;
+ stopClip();hush();if(s.x<-40)s.x=-60;startStep(T.i)}
 document.querySelectorAll('#gate button').forEach(b=>b.addEventListener('click',()=>{const l=b.dataset.l;if(l==='skip'){gate.hidden=true;stopTour();return}start(l)}));
 playB.onclick=()=>pause(!T.paused);
-document.getElementById('next').onclick=()=>{audio.pause();T.paused=false;if(T.i<TOUR.length-1)startStep(T.i+1);else stopTour();ui()};
+document.getElementById('next').onclick=()=>{stopClip();ensureAC();T.paused=false;if(T.i<TOUR.length-1)startStep(T.i+1);else stopTour();ui()};
 document.getElementById('stop').onclick=stopTour;
 langB.onclick=()=>{pause(true);gate.hidden=false};
 document.getElementById('tourBtn').onclick=()=>{if(T.on)pause(true);gate.hidden=false};
 const manual=()=>{if(T.on&&!T.paused&&!T.autoScroll&&gate.hidden)interrupt()};
 addEventListener('wheel',manual,{passive:true});addEventListener('touchmove',manual,{passive:true});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!gate.hidden&&T.on){gate.hidden=true;return}if(['ArrowDown','ArrowUp','PageDown','PageUp',' ','Home','End'].includes(e.key))manual()});
-audio.addEventListener('loadedmetadata',()=>{T.dur=audio.duration});
-audio.addEventListener('ended',()=>{if(T.phase==='talk')endStep();else if(T.phase==='quip')afterQuip()});
 
 function upd(dt){s.t+=dt;
  if(scrollAnim){scrollAnim.t+=dt;const u=Math.min(1,scrollAnim.t/scrollAnim.dur),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;scrollTo(0,scrollAnim.y0+scrollAnim.dy*e);if(u>=1){scrollAnim=null;setTimeout(()=>T.autoScroll=false,150)}}
- // jumping
- if(s.jmp){const j=s.jmp;
-  if(j.ph===0){j.c+=dt;if(j.c>.28){j.ph=1;j.u=0;j.x0=s.x;j.g0=s.G;const[x1,g1]=j.tgt();j.h=34+Math.max(0,j.g0-g1)*.5;j.dur=cl(.42+Math.hypot(x1-j.x0,g1-j.g0)/700,.45,1.1);if(Math.abs(x1-s.x)>3)s.dir=x1>s.x?1:-1;s.tgt=Object.assign(full('stand'),{frontX:a.len*.25,backX:-a.len*.2,tailA:PI+.35})}}
-  else if(j.ph===1){j.u+=dt/j.dur;const u=Math.min(1,j.u);const[x1,g1]=j.tgt();const e=u*u*(3-2*u);s.x=j.x0+(x1-j.x0)*e;s.G=j.g0+(g1-j.g0)*e;s.y=Math.sin(u*PI)*j.h;s.pose.tuck=Math.sin(u*PI);if(u>=1){s.y=0;j.ph=2;j.c=0;s.tgt=full('crouch')}}
-  else{j.c+=dt;const[x1,g1]=j.tgt();s.x=x1;s.G=g1;if(j.c>.16){s.jmp=null;s.tgt=full('stand');j.then&&j.then()}}}
+ // jumping: crouch, ballistic flight, landing
+ if(s.jmp){const j=s.jmp,[x1,g1]=j.tgt();
+  if(j.ph==='prep'){if(!j.kind){const dx=x1-s.x,rise=s.G-g1;j.kind=rise<-30?'drop':(Math.abs(dx)<130&&Math.abs(rise)<45)?'hop':rise>230?'big':(Math.random()<.5?'leap':'pounce');
+    j.prep={hop:.12,drop:.18,leap:.32,pounce:.6,big:.7}[j.kind];j.h={hop:18,drop:14,leap:44,pounce:26,big:58}[j.kind];if(Math.abs(dx)>3)s.dir=dx>0?1:-1;
+    s.tgt=Object.assign(full('crouch'),j.kind==='big'?{neck:-.45}:{},j.kind==='drop'?{hipH:a.L*.9,shH:a.L*.7,neck:.35}:{})}
+   j.c+=dt;s.wig=(j.kind==='pounce'||j.kind==='big')&&j.c>.2?Math.sin(j.c*30)*2.5:0;
+   if(j.c>=j.prep){s.wig=0;const g=2600,a0=-s.G,a1=-g1,A=Math.max(a0,a1)+j.h;j.t1=Math.sqrt(2*(A-a0)/g);j.t2=Math.sqrt(2*(A-a1)/g);j.T=j.t1+j.t2;j.A=A;j.g=g;j.x0=s.x;j.g0=s.G;j.g1=g1;j.t=0;j.ph='fly';s.tgt=Object.assign(full('stand'),{tailA:PI+.25,tailCurl:.04,tailAmp:.02})}}
+  else if(j.ph==='fly'){j.t=Math.min(j.T,j.t+dt);const t=j.t,u=t/j.T;const hgt=t<j.t1?j.A-.5*j.g*(j.t1-t)**2:j.A-.5*j.g*(t-j.t1)**2;
+   s.x=j.x0+(x1-j.x0)*u;s.G=-hgt+(g1-j.g1)*u;s.vy=t<j.t1?-j.g*(j.t1-t):j.g*(t-j.t1);
+   const vx=Math.abs(x1-j.x0)/j.T+60;s.pitch=cl(Math.atan2(-s.vy,vx)*.55,-.7,.6);s.air=Math.min(1,s.air+dt*14);
+   if(t>=j.T){j.ph='land';j.c=0;s.tgt=Object.assign(full('crouch'),{neck:.1})}}
+  else{j.c+=dt;s.x=x1;s.G=g1;s.air=Math.max(0,s.air-dt*9);s.pitch*=.8;if(j.c>.2){s.air=0;s.pitch=0;s.jmp=null;s.tgt=full('stand');j.then&&j.then()}}}
  else if(s.perch){const[x,g,r]=perchPos(s.perch);s.x=x;s.G=g;const top=r.top+s.perch.dy(r);if(top<62||top>innerHeight-8){hopDown(T.on&&!T.paused?null:()=>{if(T.phase!=='quip'&&T.phase!=='left'&&!T.on){walkTo(50);s.after='loaf'}})}}
  else s.G+=(floorG()-s.G)*.5;
  if(s.walkTo!==null&&!s.jmp){const v=a.speed*dt,d=s.walkTo-s.x;if(Math.abs(d)<=v){s.x=s.walkTo;s.walkTo=null;if(s.after){s.tgt=full(s.after);s.after=null;s.dir=1}}else{s.x+=Math.sign(d)*v;s.dir=Math.sign(d);s.ph+=v/(a.len*.6)*PI}}
  if(T.on&&!T.paused){
   if(T.phase==='scroll'&&!scrollAnim){T.phase='wait';const f=T.after;T.after=null;f&&f()}
   else if(T.phase==='settle'){T.clock+=dt;if(T.clock>.4)beginTalk()}
-  else if(T.phase==='talk'){T.clock=T.mute?T.clock+dt:audio.currentTime;const g=TOUR[T.i].g;
+  else if(T.phase==='talk'){T.clock=T.silent?T.clock+dt:clipTime();const g=TOUR[T.i].g;
    if(g&&!T.gdone&&T.dur>0&&T.clock/T.dur>=g[1]){T.gdone=true;gesture(g[0])}
-   if(T.mute&&T.clock>=T.dur)endStep()}
+   if(T.silent&&T.clock>=T.dur)endStep()}
   else if(T.phase==='gap'){T.clock+=dt;if(T.clock>.5){if(T.i<TOUR.length-1)startStep(T.i+1);else{T.on=false;T.phase='idle';dock.hidden=true;s.tgt=full('loaf');Object.assign(s.tgt,{lidL:.6,lidR:.6})}}}}
- if(T.phase==='quip'&&T.mute){T.clock+=dt;if(T.clock>=T.dur)afterQuip()}
+ if(T.phase==='quip'&&T.silent){T.clock+=dt;if(T.clock>=T.dur)afterQuip()}
  let tl=0;const speaking=(T.phase==='talk'&&!T.paused)||T.phase==='quip';
- if(speaking)tl=T.mute?(Math.sin(s.t*17)*.5+.5)*(Math.sin(s.t*5.3)*.3+.7)*.6:cl(level()*5,0,1);
+ if(speaking)tl=T.silent?(Math.sin(s.t*17)*.5+.5)*(Math.sin(s.t*5.3)*.3+.7)*.6:cl(level()*5,0,1);
  s.lvl+=(tl-s.lvl)*.45;
  const kk=1-Math.exp(-dt*a.k);for(const f in s.tgt)s.pose[f]+=(s.tgt[f]-s.pose[f])*kk;
  s.wav+=((s.wave?1:0)-s.wav)*kk;
  s.nb-=dt;if(s.nb<0){s.blink=.14;s.nb=2+Math.random()*3.5}if(s.blink>0)s.blink-=dt;
  if(Math.random()<dt*.4)s.twL=.5;if(Math.random()<dt*.3)s.twR=.5;s.twL*=Math.exp(-dt*8);s.twR*=Math.exp(-dt*8);
- if(bub.classList.contains('on')){const bw=Math.min(bub.offsetWidth,innerWidth-24),bh=bub.offsetHeight,hw=bw/2+12;
-  let top=headScreen[1]-bh-10,left=cl(headScreen[0],hw,innerWidth-hw);
-  if(top<70){top=cl(headScreen[1]-bh*.3,70,innerHeight-bh-10);const sd=headScreen[0]<innerWidth/2?1:-1;left=cl(headScreen[0]+sd*(bw/2+a.hr*2.2*K),hw,innerWidth-hw)}
+ if(bub.classList.contains('on')){const bw=Math.min(bub.offsetWidth,innerWidth-24),bh=bub.offsetHeight,hw=bw/2+12,hx=headScreen[0],hy=headScreen[1],feet=s.G*K,half=a.len*.75*K;
+  let top=hy-bh-12,left=cl(hx,hw,innerWidth-hw);
+  if(top<70){const rs=innerWidth-(hx+half)-12,ls=hx-half-12;
+   if(Math.max(rs,ls)>=bw){left=rs>=bw?hx+half+bw/2:hx-half-bw/2;top=cl(hy-bh*.2,70,innerHeight-bh-10)}
+   else{top=feet+14;if(top+bh>innerHeight-8)top=Math.max(70,hy-bh-12)}}
   bub.style.left=left+'px';bub.style.top=top+'px'}}
 let last=performance.now();
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;upd(dt);draw();requestAnimationFrame(loop)}
@@ -461,6 +478,7 @@ s.G=floorG();walkTo(Math.min(W*.5,W-80));s.after='sit';
 requestAnimationFrame(loop);
 }
 </script>
+
 
 </body>
 </html>
