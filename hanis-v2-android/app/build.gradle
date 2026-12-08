@@ -22,5 +22,5 @@ android {
 dependencies {
     implementation 'com.google.ar:core:1.44.0'
     implementation 'androidx.core:core:1.13.1'
-    implementation 'com.github.contentauth:c2pa-android:1.0.0'
+    implementation 'com.github.contentauth:c2pa-android:0.0.9'
 }
