@@ -64,6 +64,9 @@ public class CaptureActivity extends Activity {
     private HandlerThread thread;
     private Handler h;
     private final List<String> camIds = new ArrayList<>();
+    private final List<Float> camZooms = new ArrayList<>();
+    private float zoom = 1f;
+    private final StringBuilder camReport = new StringBuilder();
     private String camId;
     private CameraCharacteristics ch;
     private CameraDevice dev;
@@ -136,28 +139,75 @@ public class CaptureActivity extends Activity {
 
         try {
             List<String> labels = new ArrayList<>();
-            for (String id : cm.getCameraIdList()) {
-                CameraCharacteristics c = cm.getCameraCharacteristics(id);
-                Integer f = c.get(CameraCharacteristics.LENS_FACING);
-                float[] fl = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-                String side = f != null && f == CameraMetadata.LENS_FACING_FRONT ? "Фронтальная" : f != null && f == CameraMetadata.LENS_FACING_BACK ? "Задняя" : "Внешняя";
-                camIds.add(id);
-                labels.add(String.format(Locale.US, "%s камера · %s · %.1f мм", side, id, fl != null && fl.length > 0 ? fl[0] : 0f));
-            }
+            buildCameraList(labels);
             ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels);
             spinner.setAdapter(ad);
             spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
                     if (state != State.IDLE) return;
                     String nid = camIds.get(pos);
-                    if (!nid.equals(camId)) { closeCamera(); camId = nid; openCamera(); }
+                    float nz = camZooms.get(pos);
+                    if (!nid.equals(camId) || nz != zoom) { closeCamera(); camId = nid; zoom = nz; openCamera(); }
                 }
                 @Override public void onNothingSelected(AdapterView<?> a) { }
             });
-            if (!camIds.isEmpty()) camId = camIds.get(0);
+            if (!camIds.isEmpty()) { camId = camIds.get(0); zoom = camZooms.get(0); }
+            status.setText("Вариантов камер: " + camIds.size() + ". Список — сверху. Наведите камеру на сцену.");
         } catch (Exception e) {
             status.setText("Камеры недоступны: " + e.getMessage());
         }
+    }
+
+
+    /**
+     * Все камеры, до которых можно дотянуться: официальный список, перебор скрытых номеров 0–15,
+     * физические камеры внутри логических, и зум ниже 1× (телефон сам переключается на широкоугольную).
+     */
+    private void buildCameraList(List<String> labels) throws Exception {
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>(Arrays.asList(cm.getCameraIdList()));
+        camReport.append("официальный список: ").append(ids).append('\n');
+        for (int i = 0; i <= 15; i++) {
+            String id = String.valueOf(i);
+            if (ids.contains(id)) continue;
+            try { cm.getCameraCharacteristics(id); ids.add(id); camReport.append("скрытая камера найдена: ").append(id).append('\n'); } catch (Exception ignored) { }
+        }
+        for (String id : new ArrayList<>(ids)) {
+            try {
+                java.util.Set<String> ph = cm.getCameraCharacteristics(id).getPhysicalCameraIds();
+                for (String p : ph) if (ids.add(p)) camReport.append("физическая камера внутри ").append(id).append(": ").append(p).append('\n');
+            } catch (Exception ignored) { }
+        }
+        Float mainFocal = null;
+        for (String id : ids) {
+            CameraCharacteristics c;
+            try { c = cm.getCameraCharacteristics(id); } catch (Exception e) { continue; }
+            Integer f = c.get(CameraCharacteristics.LENS_FACING);
+            float[] fl = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+            float focal = fl != null && fl.length > 0 ? fl[0] : 0f;
+            boolean front = f != null && f == CameraMetadata.LENS_FACING_FRONT;
+            if (!front && mainFocal == null) mainFocal = focal;
+            String kind = front ? "Фронтальная" : mainFocal != null && focal < mainFocal * 0.8f ? "Широкоугольная" : mainFocal != null && focal > mainFocal * 1.4f ? "Телевик/макро" : "Задняя";
+            camIds.add(id);
+            camZooms.add(1f);
+            labels.add(String.format(Locale.US, "%s · камера %s · %.1f мм", kind, id, focal));
+            Range<Float> zr = android.os.Build.VERSION.SDK_INT >= 30 ? c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) : null;
+            camReport.append("камера ").append(id).append(": ").append(kind).append(String.format(Locale.US, ", %.2f мм", focal))
+                    .append(", зум ").append(zr).append('\n');
+            if (zr != null && zr.getLower() < 0.95f) {
+                camIds.add(id);
+                camZooms.add(zr.getLower());
+                labels.add(String.format(Locale.US, "Широкоугольная через зум %.1f× · камера %s", zr.getLower(), id));
+            }
+            if (zr != null && zr.getUpper() >= 2f && !front) {
+                camIds.add(id);
+                camZooms.add(2f);
+                labels.add(String.format(Locale.US, "Задняя 2× · камера %s", id));
+            }
+        }
+    }
+
+    private void applyZoom(CaptureRequest.Builder b) {
+        if (android.os.Build.VERSION.SDK_INT >= 30 && zoom != 1f) b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
     }
 
     private void setRecLook(boolean recording) {
@@ -218,8 +268,8 @@ public class CaptureActivity extends Activity {
                 @Override public void onDisconnected(CameraDevice d) { d.close(); }
                 @Override public void onError(CameraDevice d, int e) { d.close(); say("Ошибка камеры " + e); }
             }, h);
-        } catch (SecurityException | android.hardware.camera2.CameraAccessException e) {
-            say("Камера недоступна: " + e.getMessage());
+        } catch (Exception e) {
+            say("Эту камеру производитель закрыл для приложений: " + e.getMessage());
         }
     }
 
@@ -268,6 +318,7 @@ public class CaptureActivity extends Activity {
                 rb.addTarget(preview());
                 rb.addTarget(yuv.getSurface());
                 rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+                applyZoom(rb);
                 apply();
                 say("Готово. Нажмите красную кнопку.");
             } catch (Exception e) {
@@ -568,8 +619,10 @@ public class CaptureActivity extends Activity {
             sb.addTarget(jr.getSurface());
             if (rr != null) sb.addTarget(rr.getSurface());
             sb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            applyZoom(sb);
             CaptureRequest.Builder pv = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             pv.addTarget(preview());
+            applyZoom(pv);
             s2.setRepeatingRequest(pv.build(), null, h);
             Thread.sleep(500);
             s2.capture(sb.build(), new CameraCaptureSession.CaptureCallback() {
@@ -652,6 +705,7 @@ public class CaptureActivity extends Activity {
             rb.addTarget(preview());
             rb.addTarget(mr.getSurface());
             rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+            applyZoom(rb);
             synchronized (frameMeta) { frameMeta.setLength(0); frameMeta.append("t_ns,exposure_ns,iso,focus_diopters,aperture,focal_mm,ae_state,af_state\n"); }
             state = State.RECORDING;
             sensors.start();
@@ -698,12 +752,13 @@ public class CaptureActivity extends Activity {
             double[] sun = loc == null ? null : Util.sun(loc.getLatitude(), loc.getLongitude(), System.currentTimeMillis());
             Integer facing = ch.get(CameraCharacteristics.LENS_FACING);
             String cap = String.format(Locale.US,
-                    "{\"camera_id\":\"%s\",\"facing\":\"%s\",\"video\":\"%dx%d\",\"duration_ms\":%d,\"checks\":%b,\"lux\":%.1f,\"azimuth_deg\":%.1f,\"location\":%s,\"sun\":%s}",
+                    "{\"camera_id\":\"%s\",\"zoom\":" + zoom + ",\"facing\":\"%s\",\"video\":\"%dx%d\",\"duration_ms\":%d,\"checks\":%b,\"lux\":%.1f,\"azimuth_deg\":%.1f,\"location\":%s,\"sun\":%s}",
                     camId, facing != null && facing == CameraMetadata.LENS_FACING_FRONT ? "front" : "back", videoSize.getWidth(), videoSize.getHeight(), durMs,
                     checksBox.isChecked(), lux, az,
                     loc == null ? "null" : String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%.1f}", loc.getLatitude(), loc.getLongitude(), loc.getAccuracy()),
                     sun == null ? "null" : String.format(Locale.US, "{\"elevation\":%.1f,\"azimuth\":%.1f}", sun[0], sun[1]));
             Util.writeText(new File(d, "capture.json"), cap);
+            Util.writeText(new File(d, "checks/cameras_found.txt"), camReport + "выбрано: камера " + camId + ", зум " + zoom + "\n");
             if (sun != null && !Float.isNaN(az)) {
                 List<String> extra = new ArrayList<>(Arrays.asList(Util.readText(new File(d, "checks/summary.txt")).split("\n")));
                 extra.add(Analyzer.line("info", "Солнце и компас", String.format(Locale.US, "солнце: высота %.0f°, азимут %.0f°; телефон смотрел ≈ %.0f°; сервер сверит с тенями в кадре", sun[0], sun[1], az)));
