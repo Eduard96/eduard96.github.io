@@ -31,7 +31,7 @@ import java.util.Locale;
 final class Prover {
     private Prover() {}
 
-    static final String[] SKIP = {"manifest.json", "manifest.sig", "attestation.pem", "proof.txt"};
+    static final String[] SKIP = {"manifest.json", "manifest.sig", "attestation.pem", "proof.txt", "video.c2pa.mp4"};
 
     /** Собирает манифест по всем файлам папки, подписывает. Возвращает строку-итог для показа. */
     static String sign(File dir, String extraJson) {
@@ -70,6 +70,14 @@ final class Prover {
             Util.writeText(new File(dir, "attestation.pem"), pem.toString());
             String summary = "Подписано ключом из " + level + ". Аттестация: " + chain.length + " сертификатов, в неё записан хеш манифеста "
                     + Util.hex(challenge).substring(0, 16) + "…";
+            File video = new File(dir, "video.mp4");
+            if (video.exists()) {
+                try {
+                    summary += "\n" + C2paSign.sign(video, new File(dir, "video.c2pa.mp4"), alias, pem.toString(), "HANIS " + dir.getName());
+                } catch (Throwable t) {
+                    summary += "\nC2PA не встроен: " + t.getClass().getSimpleName() + " " + t.getMessage();
+                }
+            }
             Util.writeText(new File(dir, "proof.txt"), summary);
             return summary;
         } catch (Exception e) {
