@@ -98,7 +98,7 @@ function spectrumPeak(g){let m=0;for(const v of g)m+=v;m/=g.length;
     const idx=((ky+N)%N)*N+kx;const mg=Math.hypot(RE[idx],IM[idx]);if(mg>best2){best2=mg;f2=rr}}
   const med=median(mags)||1e-9;return{f:Math.hypot(bx,by),fx:bx,fy:by,prom:best/med,prom2:best2/med,f2}}
 const GRID=700; /* пиксели экрана: ×2000–3000 на живом тесте, природная фактура ×80–150 */
-const peakLog=[];
+const peakLog=[],lupaLog=[];
 function avgPeak(list){/* несколько кадров: берём самый выраженный пик */let b=list[0];for(const p of list)if(p.prom>b.prom)b=p;return b}
 const PROM=120; /* выраженность пика: регулярная решётка */
 
@@ -148,6 +148,11 @@ async function stepZoom(){
   const res=[];
   for(const z of zs){try{await track.applyConstraints({advanced:[{zoom:z}]})}catch(e){}await sleep(450);
     const ps=[];for(let k=0;k<2;k++){ps.push(spectrumPeak(grabCrop()));await sleep(60)}const p=avgPeak(ps);peakLog.push(...ps);res.push({z:track.getSettings().zoom||z,...p});live(`зум ${z.toFixed(2)}\nпик ${p.f.toFixed(1)} · ×${p.prom.toFixed(0)}`)}
+  /* «лупа»: зум ×2 и ×3 вырезает центр полного сенсора — мелкая решётка экрана на пределе различимости проявляется */
+  raw.lupa=[];
+  for(const m of[2,3]){const zl=Math.min(caps.zoom.max,z0*m);if(zl<=zs[zs.length-1]+1e-6)continue;
+    try{await track.applyConstraints({advanced:[{zoom:zl}]})}catch(e){continue}hint(`Лупа: зум ×${m}, держите неподвижно`);await sleep(550);
+    for(let k=0;k<2;k++){const p=spectrumPeak(grabCrop());lupaLog.push(p);raw.lupa.push({zoom:+zl.toFixed(2),f:+p.f.toFixed(1),prom:Math.round(p.prom)});live(`лупа ×${m}\nпик ${p.f.toFixed(1)} · ×${p.prom.toFixed(0)}`);await sleep(80)}}
   try{await track.applyConstraints({advanced:[{zoom:z0}]})}catch(e){}
   raw.zoom=res.map(r=>({zoom:+r.z.toFixed(3),peakFreq:+r.f.toFixed(2),prominence:+r.prom.toFixed(1)}));
   const strong=res.filter(r=>r.prom>PROM).length;
@@ -187,7 +192,12 @@ function stepGrid(){
   const prom=median(peakLog.map(p=>p.prom)),prom2=median(peakLog.map(p=>p.prom2)),f=median(peakLog.map(p=>p.f));
   raw.grid={medianProminence:Math.round(prom),crossProminence:Math.round(prom2),freq:+f.toFixed(1)};
   const twoD=prom2>GRID/4;
-  if(prom>GRID&&f>30)add('grid','Решётка пикселей видна напрямую','fail',`В центре кадра идеально ровная мелкая решётка: выраженность ×${Math.round(prom)} (живая фактура обычно ×80–150, порог ×${GRID})${twoD?`, и вторая решётка поперёк (×${Math.round(prom2)}) — сетка пикселей`:''}. Так выглядит экран вблизи. Ложно срабатывает на москитной сетке и мелкой ткани.`,true);
+  const lupaMax=lupaLog.length?Math.max(...lupaLog.map(p=>p.prom)):0;raw.grid.lupaMax=Math.round(lupaMax);
+  /* мелкая решётка у предела камеры: частота >90 из 128 и выраженность >150 хотя бы в трети кадров */
+  const fine=peakLog.filter(p=>p.f>90&&p.prom>150).length/peakLog.length;raw.grid.fineShare=+fine.toFixed(2);
+  if(lupaMax>GRID&&!(prom>GRID))add('grid','Решётка пикселей видна напрямую','fail',`Без зума решётка на пределе различимости (×${Math.round(prom)}), а через «лупу» проявилась: ×${Math.round(lupaMax)} (порог ×${GRID}). Так выглядят пиксели экрана с расстояния.`,true);
+  else if(!(prom>GRID)&&fine>=.3)add('grid','Решётка пикселей видна напрямую','fail',`Мелкая ровная решётка на пределе камеры в ${(fine*100).toFixed(0)}% кадров (частота >90 из 128, выраженность >×150). Так выглядят пиксели экрана с расстояния.`,true);
+  else if(prom>GRID&&f>30)add('grid','Решётка пикселей видна напрямую','fail',`В центре кадра идеально ровная мелкая решётка: выраженность ×${Math.round(prom)} (живая фактура обычно ×80–150, порог ×${GRID})${twoD?`, и вторая решётка поперёк (×${Math.round(prom2)}) — сетка пикселей`:''}. Так выглядит экран вблизи. Ложно срабатывает на москитной сетке и мелкой ткани.`,true);
   else if(prom>GRID/2&&f>30)add('grid','Решётка пикселей видна напрямую','unclear',`Ровная решётка средней чёткости ×${Math.round(prom)} (порог ×${GRID}).`);
   else add('grid','Решётка пикселей видна напрямую','pass',`Идеальной решётки нет (×${Math.round(prom)}, порог ×${GRID}).`);
 }
@@ -205,7 +215,7 @@ function finish(ms){step('готово');
 $('#dl').onclick=()=>{const b=new Blob([JSON.stringify({ua:navigator.userAgent,checks,raw},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='hanis-screen-report.json';a.click()};
 
 $('#go').onclick=async()=>{
-  $('#go').disabled=true;checks.length=0;$('#list').innerHTML='';$('#verdict').style.display='none';$('#dl').hidden=true;for(const k in raw)delete raw[k];peakLog.length=0;
+  $('#go').disabled=true;checks.length=0;$('#list').innerHTML='';$('#verdict').style.display='none';$('#dl').hidden=true;for(const k in raw)delete raw[k];peakLog.length=0;lupaLog.length=0;
   const t0=performance.now();const geoP=getGeo();
   try{await openCam()}catch(e){hint('Нет доступа к камере: '+e.message);$('#go').disabled=false;return}
   await listCams();await sleep(800);
