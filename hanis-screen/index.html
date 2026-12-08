@@ -91,7 +91,14 @@ function spectrumPeak(g){let m=0;for(const v of g)m+=v;m/=g.length;
   for(let ky=-N/2+1;ky<N/2;ky++)for(let kx=0;kx<N/2;kx++){const rr=Math.hypot(kx,ky);if(rr<16)continue;if(codec(kx)&&codec(ky))continue;
     const idx=((ky+N)%N)*N+kx;const mg=Math.hypot(RE[idx],IM[idx]);
     if((kx+ky)%3===0)mags.push(mg);if(mg>best){best=mg;bx=kx;by=ky}}
-  const med=median(mags)||1e-9;return{f:Math.hypot(bx,by),fx:bx,fy:by,prom:best/med}}
+  /* второй пик поперёк первого: у пикселей экрана решётка двумерная */
+  const a0=Math.atan2(by,bx);let best2=0,f2=0;
+  for(let ky=-N/2+1;ky<N/2;ky++)for(let kx=0;kx<N/2;kx++){const rr=Math.hypot(kx,ky);if(rr<16)continue;if(codec(kx)&&codec(ky))continue;
+    let d=Math.abs(Math.atan2(ky,kx)-a0)%Math.PI;d=Math.min(d,Math.PI-d);if(d<Math.PI/3)continue;
+    const idx=((ky+N)%N)*N+kx;const mg=Math.hypot(RE[idx],IM[idx]);if(mg>best2){best2=mg;f2=rr}}
+  const med=median(mags)||1e-9;return{f:Math.hypot(bx,by),fx:bx,fy:by,prom:best/med,prom2:best2/med,f2}}
+const GRID=700; /* пиксели экрана: ×2000–3000 на живом тесте, природная фактура ×80–150 */
+const peakLog=[];
 function avgPeak(list){/* несколько кадров: берём самый выраженный пик */let b=list[0];for(const p of list)if(p.prom>b.prom)b=p;return b}
 const PROM=120; /* выраженность пика: регулярная решётка */
 
@@ -136,10 +143,11 @@ async function stepZoom(){
   const caps=track.getCapabilities?track.getCapabilities():{};
   if(!caps.zoom){add('zoom','Решётка пикселей при смене зума','na','Зум закрыт для браузера на этой камере (часто на iPhone). Проверка приближением ниже работает везде.');return}
   const z0=track.getSettings().zoom||caps.zoom.min,stepz=caps.zoom.step||.01;
-  const zs=[z0,z0*1.03,z0*1.06].map(z=>Math.min(caps.zoom.max,Math.round(z/stepz)*stepz));
+  const dz=Math.max(stepz,Math.ceil(z0*.04/stepz)*stepz);
+  const zs=[z0,z0+dz,z0+2*dz].map(z=>Math.min(caps.zoom.max,z));
   const res=[];
   for(const z of zs){try{await track.applyConstraints({advanced:[{zoom:z}]})}catch(e){}await sleep(450);
-    const ps=[];for(let k=0;k<2;k++){ps.push(spectrumPeak(grabCrop()));await sleep(60)}const p=avgPeak(ps);res.push({z:track.getSettings().zoom||z,...p});live(`зум ${z.toFixed(2)}\nпик ${p.f.toFixed(1)} · ×${p.prom.toFixed(0)}`)}
+    const ps=[];for(let k=0;k<2;k++){ps.push(spectrumPeak(grabCrop()));await sleep(60)}const p=avgPeak(ps);peakLog.push(...ps);res.push({z:track.getSettings().zoom||z,...p});live(`зум ${z.toFixed(2)}\nпик ${p.f.toFixed(1)} · ×${p.prom.toFixed(0)}`)}
   try{await track.applyConstraints({advanced:[{zoom:z0}]})}catch(e){}
   raw.zoom=res.map(r=>({zoom:+r.z.toFixed(3),peakFreq:+r.f.toFixed(2),prominence:+r.prom.toFixed(1)}));
   const strong=res.filter(r=>r.prom>PROM).length;
@@ -149,14 +157,14 @@ async function stepZoom(){
   else if(strong<2)add('zoom','Решётка пикселей при смене зума','pass',`Регулярной решётки в центре кадра нет (выраженность пика ×${Math.max(...res.map(r=>r.prom)).toFixed(0)}, порог ×${PROM}).`);
   else if(A>3)add('zoom','Решётка пикселей при смене зума','fail',`Регулярный узор сдвинулся в ${A.toFixed(1)} раза сильнее зума: так ведёт себя муар от пикселей экрана.`,true);
   else if(A<.3)add('zoom','Решётка пикселей при смене зума','unclear',`Узор стоит на месте при смене зума (×${A.toFixed(1)}): он привязан к камере, а не к сцене (частота ${res[0].f.toFixed(1)}). Пропускаю как узор обработки.`);
-  else add('zoom','Решётка пикселей при смене зума','unclear',`Регулярный узор есть, но меняется вместе с зумом (×${A.toFixed(1)}): обычная фактура вроде ткани или плитки. Цифровой зум браузера ослабляет эту пробу.`);
+  else add('zoom','Решётка пикселей при смене зума','unclear',`Регулярный узор меняется вместе с зумом (×${A.toFixed(1)}): он принадлежит самой сцене, это не муар. Что это за узор, решает пункт «Решётка пикселей видна напрямую».`);
 }
 
 /* ---------- 3. Приближение ---------- */
 async function stepApproach(){
   step('3 · приближение');hint('Медленно приблизьте телефон на 5–10 см к тому, что снимаете');await sleep(900);
   const res=[];const tEnd=performance.now()+2000;
-  while(performance.now()<tEnd){const p=spectrumPeak(grabCrop());res.push(p);live(`пик ${p.f.toFixed(1)} · ×${p.prom.toFixed(0)}`);await sleep(40)}
+  while(performance.now()<tEnd){const p=spectrumPeak(grabCrop());res.push(p);peakLog.push(p);live(`пик ${p.f.toFixed(1)} · ×${p.prom.toFixed(0)}`);await sleep(40)}
   hint('Готово');
   raw.approach=res.map(r=>({f:+r.f.toFixed(2),prom:+r.prom.toFixed(1)}));
   const strong=res.filter(r=>r.prom>PROM);
@@ -168,6 +176,17 @@ async function stepApproach(){
   if(swing>.4)add('approach','Решётка пикселей при приближении','fail',`Узор «поплыл»: частота менялась на ${(swing*100).toFixed(0)}% (скачков ${jumps}), а приближение на 5–10 см меняет масштаб на ~10–20%. Так ведёт себя муар экрана.`,true);
   else if(swing<.04)add('approach','Решётка пикселей при приближении','unclear',`Узор почти не менялся (${(swing*100).toFixed(0)}%, частота ${fmin.toFixed(1)}): либо телефон двигался мало, либо узор привязан к камере. Приближайте заметнее.`);
   else add('approach','Решётка пикселей при приближении','unclear',`Регулярный узор менялся плавно (${(swing*100).toFixed(0)}%): похоже на настоящую фактуру.`);
+}
+
+/* ---------- 4. Слишком идеальная решётка ---------- */
+function stepGrid(){
+  if(peakLog.length<4){add('grid','Решётка пикселей видна напрямую','na','Мало кадров для оценки.');return}
+  const prom=median(peakLog.map(p=>p.prom)),prom2=median(peakLog.map(p=>p.prom2)),f=median(peakLog.map(p=>p.f));
+  raw.grid={medianProminence:Math.round(prom),crossProminence:Math.round(prom2),freq:+f.toFixed(1)};
+  const twoD=prom2>GRID/4;
+  if(prom>GRID&&f>30)add('grid','Решётка пикселей видна напрямую','fail',`В центре кадра идеально ровная мелкая решётка: выраженность ×${Math.round(prom)} (живая фактура обычно ×80–150, порог ×${GRID})${twoD?`, и вторая решётка поперёк (×${Math.round(prom2)}) — сетка пикселей`:''}. Так выглядит экран вблизи. Ложно срабатывает на москитной сетке и мелкой ткани.`,true);
+  else if(prom>GRID/2&&f>30)add('grid','Решётка пикселей видна напрямую','unclear',`Ровная решётка средней чёткости ×${Math.round(prom)} (порог ×${GRID}).`);
+  else add('grid','Решётка пикселей видна напрямую','pass',`Идеальной решётки нет (×${Math.round(prom)}, порог ×${GRID}).`);
 }
 
 /* ---------- итог ---------- */
@@ -183,12 +202,12 @@ function finish(ms){step('готово');
 $('#dl').onclick=()=>{const b=new Blob([JSON.stringify({ua:navigator.userAgent,checks,raw},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='hanis-screen-report.json';a.click()};
 
 $('#go').onclick=async()=>{
-  $('#go').disabled=true;checks.length=0;$('#list').innerHTML='';$('#verdict').style.display='none';$('#dl').hidden=true;for(const k in raw)delete raw[k];
+  $('#go').disabled=true;checks.length=0;$('#list').innerHTML='';$('#verdict').style.display='none';$('#dl').hidden=true;for(const k in raw)delete raw[k];peakLog.length=0;
   const t0=performance.now();const geoP=getGeo();
   try{await openCam()}catch(e){hint('Нет доступа к камере: '+e.message);$('#go').disabled=false;return}
   await listCams();await sleep(800);
   raw.resolution=video.videoWidth+'x'+video.videoHeight;
-  for(const f of[()=>stepBrightness(geoP),stepZoom,stepApproach]){try{await f()}catch(e){add('err','Сбой шага','na',String(e&&e.message||e))}}
+  for(const f of[()=>stepBrightness(geoP),stepZoom,stepApproach,stepGrid]){try{await f()}catch(e){add('err','Сбой шага','na',String(e&&e.message||e))}}
   finish(performance.now()-t0)};
 </script>
 </body>
