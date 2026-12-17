@@ -51,15 +51,20 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** Съёмка: выбор камеры, проверки перед записью, запись видео с данными, подпись, копия в галерею. */
+/** Камера HANIS: снимает сразу, проверки идут во время записи и после неё в фоне. */
 public class CaptureActivity extends Activity {
     private enum State { IDLE, CHECKS, RECORDING, SAVING }
 
     private TextureView tv;
-    private Spinner spinner;
-    private CheckBox checksBox;
-    private TextView status, timer;
-    private View recBtn;
+    private TextView status, timer, torchBtn, flipBtn;
+    private FrameLayout recBtn;
+    private View recInner;
+    private LinearLayout lensRow;
+    private boolean deep, torch, curFront;
+    private int curLens;
+    private final List<Boolean> camFront = new ArrayList<>();
+    private final List<Float> camFactor = new ArrayList<>();
+    private float focusMin = Float.MAX_VALUE, focusMax = 0;
     private CameraManager cm;
     private HandlerThread thread;
     private Handler h;
@@ -122,66 +127,183 @@ public class CaptureActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        getWindow().setStatusBarColor(Color.BLACK);
+        getWindow().setNavigationBarColor(Color.BLACK);
         cm = (CameraManager) getSystemService(CAMERA_SERVICE);
+        deep = Social.prefs(this).getBoolean("deep", false);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         tv = new TextureView(this);
-        root.addView(tv);
+        tv.addOnLayoutChangeListener((v, l, t, r, bb, ol, ot, or, ob) -> fitPreview());
+        root.addView(tv, new FrameLayout.LayoutParams(-1, -1));
         chView = new Views.Challenge(this);
         root.addView(chView, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout top = Ui.column(this);
-        top.setBackgroundColor(Color.argb(150, 0, 0, 0));
-        int p = Ui.dp(this, 12);
-        top.setPadding(p, Ui.dp(this, 28), p, p);
-        spinner = new Spinner(this);
-        spinner.setBackground(Ui.round(this, Ui.CARD, Ui.LINE, 10));
-        top.addView(spinner);
-        checksBox = new CheckBox(this);
-        checksBox.setText("Глубокие проверки перед записью (≈8 с, держите неподвижно)");
-        checksBox.setTextColor(Ui.TEXT);
-        checksBox.setChecked(Social.prefs(this).getBoolean("checks", true));
-        checksBox.setOnCheckedChangeListener((bb, on) -> Social.prefs(this).edit().putBoolean("checks", on).apply());
-        top.addView(checksBox);
-        status = Ui.text(this, "Наведите камеру на сцену", Ui.TEXT, 14);
-        top.addView(status);
+        // верх: закрыть · время · фонарик
+        FrameLayout top = new FrameLayout(this);
+        int p = Ui.dp(this, 14);
+        top.setPadding(p, Ui.dp(this, 18), p, 0);
+        TextView close = iconBtn("✕");
+        close.setOnClickListener(v -> { if (state == State.IDLE) finish(); });
+        top.addView(close, new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.START));
+        timer = Ui.text(this, "", Color.WHITE, 15);
+        timer.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        timer.setGravity(Gravity.CENTER);
+        timer.setPadding(Ui.dp(this, 12), Ui.dp(this, 5), Ui.dp(this, 12), Ui.dp(this, 5));
+        timer.setVisibility(View.GONE);
+        FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        tl.topMargin = Ui.dp(this, 9);
+        top.addView(timer, tl);
+        torchBtn = iconBtn("ϟ");
+        torchBtn.setOnClickListener(v -> toggleTorch());
+        top.addView(torchBtn, new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.END));
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
+        status = Ui.text(this, "", Color.WHITE, 13);
+        status.setGravity(Gravity.CENTER);
+        status.setBackground(Ui.round(this, Color.argb(150, 0, 0, 0), 0, 16));
+        status.setPadding(Ui.dp(this, 14), Ui.dp(this, 7), Ui.dp(this, 14), Ui.dp(this, 7));
+        status.setVisibility(View.GONE);
+        FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        sl.topMargin = Ui.dp(this, 76);
+        sl.leftMargin = sl.rightMargin = Ui.dp(this, 24);
+        root.addView(status, sl);
+
+        // низ: объективы, затвор, переворот
         LinearLayout bottom = Ui.column(this);
         bottom.setGravity(Gravity.CENTER_HORIZONTAL);
-        bottom.setPadding(0, p, 0, Ui.dp(this, 28));
-        timer = Ui.text(this, "", Ui.TEXT, 18);
-        timer.setGravity(Gravity.CENTER);
-        bottom.addView(timer);
-        recBtn = new View(this);
-        int s = Ui.dp(this, 76);
+        bottom.setPadding(0, 0, 0, Ui.dp(this, 30));
+        lensRow = new LinearLayout(this);
+        lensRow.setGravity(Gravity.CENTER);
+        lensRow.setBackground(Ui.round(this, Color.argb(110, 0, 0, 0), 0, 20));
+        lensRow.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
+        ll.bottomMargin = Ui.dp(this, 18);
+        bottom.addView(lensRow, ll);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        View left = new View(this);
+        row.addView(left, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
+        recBtn = new FrameLayout(this);
+        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+        ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        ring.setStroke(Ui.dp(this, 4), Color.WHITE);
+        recBtn.setBackground(ring);
+        recInner = new View(this);
+        recBtn.addView(recInner, new FrameLayout.LayoutParams(Ui.dp(this, 62), Ui.dp(this, 62), Gravity.CENTER));
         setRecLook(false);
         recBtn.setOnClickListener(v -> onRecTap());
-        bottom.addView(recBtn, new LinearLayout.LayoutParams(s, s));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(Ui.dp(this, 78), Ui.dp(this, 78));
+        rl.leftMargin = rl.rightMargin = Ui.dp(this, 44);
+        row.addView(recBtn, rl);
+        flipBtn = iconBtn("⟲");
+        flipBtn.setTextSize(24);
+        flipBtn.setOnClickListener(v -> flip());
+        row.addView(flipBtn, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
+        bottom.addView(row);
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
 
         try {
-            List<String> labels = new ArrayList<>();
-            buildCameraList(labels);
-            ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels);
-            spinner.setAdapter(ad);
-            spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
-                    if (state != State.IDLE) return;
-                    String nid = camIds.get(pos);
-                    float nz = camZooms.get(pos);
-                    if (!nid.equals(camId) || nz != zoom) { closeCamera(); camId = nid; zoom = nz; openCamera(); }
-                }
-                @Override public void onNothingSelected(AdapterView<?> a) { }
-            });
-            if (!camIds.isEmpty()) { camId = camIds.get(0); zoom = camZooms.get(0); }
-            status.setText("Вариантов камер: " + camIds.size() + ". Список — сверху. Наведите камеру на сцену.");
+            buildCameraList(new ArrayList<>());
+            for (int i = 0; i < camIds.size(); i++) if (!camFront.get(i)) { pick(i); break; }
+            if (camId == null && !camIds.isEmpty()) pick(0);
+            renderLenses();
         } catch (Exception e) {
-            status.setText("Камеры недоступны: " + e.getMessage());
+            say("Камеры недоступны: " + e.getMessage());
         }
     }
 
+    private TextView iconBtn(String s) {
+        TextView t = Ui.text(this, s, Color.WHITE, 20);
+        t.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        g.setColor(Color.argb(110, 0, 0, 0));
+        t.setBackground(g);
+        return t;
+    }
+
+    /** Видео 16:9 целиком, без растяжения: полосы сверху и снизу на длинных экранах. */
+    private void fitPreview() {
+        float w = tv.getWidth(), hh = tv.getHeight();
+        if (w <= 0 || hh <= 0) return;
+        float a = 1080f / 1920f, v = w / hh;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        if (v < a) m.setScale(1, v / a, w / 2, hh / 2);
+        else m.setScale(a / v, 1, w / 2, hh / 2);
+        tv.setTransform(m);
+        tv.setScaleX(curFront ? -1 : 1);
+    }
+
+    private void pick(int i) {
+        camId = camIds.get(i);
+        zoom = camZooms.get(i);
+        curFront = camFront.get(i);
+        curLens = i;
+    }
+
+    /** Объективы текущей стороны: 0.6× · 1× · 2× … без повторов. */
+    private void renderLenses() {
+        lensRow.removeAllViews();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<Integer> idx = new ArrayList<>();
+        for (int i = 0; i < camIds.size(); i++) {
+            if (camFront.get(i) != curFront) continue;
+            String key = String.format(Locale.US, "%.1f", camFactor.get(i));
+            if (seen.add(key)) idx.add(i);
+        }
+        Collections.sort(idx, (x, y) -> Float.compare(camFactor.get(x), camFactor.get(y)));
+        for (int i : idx) {
+            float f = camFactor.get(i);
+            String lab = Math.abs(f - Math.round(f)) < 0.05f ? Math.round(f) + "×" : String.format(Locale.US, "%.1f×", f);
+            boolean on = camFactor.get(i).equals(camFactor.get(curLens)) && camFront.get(i) == curFront;
+            TextView c = Ui.text(this, lab, on ? Color.BLACK : Color.WHITE, 13);
+            c.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            c.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            g.setColor(on ? Ui.WARN : Color.argb(60, 255, 255, 255));
+            c.setBackground(g);
+            final int k = i;
+            c.setOnClickListener(v -> switchTo(k));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40));
+            lp.leftMargin = lp.rightMargin = Ui.dp(this, 3);
+            lensRow.addView(c, lp);
+        }
+        lensRow.setVisibility(idx.size() > 1 ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private void switchTo(int i) {
+        if (state != State.IDLE || i == curLens) return;
+        closeCamera();
+        pick(i);
+        torch = false;
+        torchBtn.setTextColor(Color.WHITE);
+        renderLenses();
+        fitPreview();
+        openCamera();
+    }
+
+    private void flip() {
+        if (state != State.IDLE) return;
+        int best = -1;
+        for (int i = 0; i < camIds.size(); i++) {
+            if (camFront.get(i) == curFront) continue;
+            if (best < 0 || Math.abs(camFactor.get(i) - 1) < Math.abs(camFactor.get(best) - 1)) best = i;
+        }
+        if (best >= 0) switchTo(best);
+    }
+
+    private void toggleTorch() {
+        if (rb == null || state == State.CHECKS) return;
+        if (!Boolean.TRUE.equals(ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) { say("У этой камеры нет вспышки"); return; }
+        torch = !torch;
+        rb.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+        rb.set(CaptureRequest.FLASH_MODE, torch ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+        torchBtn.setTextColor(torch ? Ui.WARN : Color.WHITE);
+        apply();
+    }
 
     /**
      * Все камеры, до которых можно дотянуться: официальный список, перебор скрытых номеров 0–15,
@@ -211,8 +333,11 @@ public class CaptureActivity extends Activity {
             boolean front = f != null && f == CameraMetadata.LENS_FACING_FRONT;
             if (!front && mainFocal == null) mainFocal = focal;
             String kind = front ? "Фронтальная" : mainFocal != null && focal < mainFocal * 0.8f ? "Широкоугольная" : mainFocal != null && focal > mainFocal * 1.4f ? "Телевик/макро" : "Задняя";
+            float base = front || mainFocal == null || mainFocal <= 0 || focal <= 0 ? 1f : focal / mainFocal;
             camIds.add(id);
             camZooms.add(1f);
+            camFront.add(front);
+            camFactor.add(front ? 1f : base);
             labels.add(String.format(Locale.US, "%s · камера %s · %.1f мм", kind, id, focal));
             Range<Float> zr = android.os.Build.VERSION.SDK_INT >= 30 ? c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) : null;
             camReport.append("камера ").append(id).append(": ").append(kind).append(String.format(Locale.US, ", %.2f мм", focal))
@@ -220,11 +345,15 @@ public class CaptureActivity extends Activity {
             if (zr != null && zr.getLower() < 0.95f) {
                 camIds.add(id);
                 camZooms.add(zr.getLower());
+                camFront.add(front);
+                camFactor.add(base * zr.getLower());
                 labels.add(String.format(Locale.US, "Широкоугольная через зум %.1f× · камера %s", zr.getLower(), id));
             }
             if (zr != null && zr.getUpper() >= 2f && !front) {
                 camIds.add(id);
                 camZooms.add(2f);
+                camFront.add(front);
+                camFactor.add(base * 2f);
                 labels.add(String.format(Locale.US, "Задняя 2× · камера %s", id));
             }
         }
@@ -237,13 +366,21 @@ public class CaptureActivity extends Activity {
     private void setRecLook(boolean recording) {
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
         g.setShape(recording ? android.graphics.drawable.GradientDrawable.RECTANGLE : android.graphics.drawable.GradientDrawable.OVAL);
-        if (recording) g.setCornerRadius(Ui.dp(this, 14));
-        g.setColor(Ui.BAD);
-        g.setStroke(Ui.dp(this, 5), Color.WHITE);
-        recBtn.setBackground(g);
+        if (recording) g.setCornerRadius(Ui.dp(this, 8));
+        g.setColor(Color.rgb(235, 64, 52));
+        recInner.setBackground(g);
+        recInner.animate().scaleX(recording ? 0.5f : 1f).scaleY(recording ? 0.5f : 1f).setDuration(180).start();
+        lensRow.animate().alpha(recording ? 0f : 1f).setDuration(180).start();
+        flipBtn.animate().alpha(recording ? 0f : 1f).setDuration(180).start();
     }
 
-    private void say(String s) { runOnUiThread(() -> status.setText(s)); }
+    /** Короткая подсказка сверху; пустая строка прячет её. */
+    private void say(String s) {
+        runOnUiThread(() -> {
+            status.setText(s);
+            status.setVisibility(s == null || s.isEmpty() ? View.GONE : View.VISIBLE);
+        });
+    }
 
     @Override
     protected void onResume() {
@@ -258,9 +395,9 @@ public class CaptureActivity extends Activity {
         sensors = new Probes.SensorLog(this);
         places = new Probes.Places(this);
         places.start();
-        if (tv.isAvailable()) openCamera();
+        if (tv.isAvailable()) { fitPreview(); openCamera(); }
         else tv.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
-            @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int hh) { openCamera(); }
+            @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int hh) { fitPreview(); openCamera(); }
             @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int hh) { }
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return true; }
             @Override public void onSurfaceTextureUpdated(SurfaceTexture s) { }
@@ -344,7 +481,7 @@ public class CaptureActivity extends Activity {
                 rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
                 applyZoom(rb);
                 apply();
-                say("Готово. Нажмите красную кнопку.");
+                say("");
             } catch (Exception e) {
                 say("Превью не запустилось: " + e.getMessage());
             }
@@ -364,6 +501,8 @@ public class CaptureActivity extends Activity {
     }
 
     private void logMeta(CaptureResult res) {
+        Float fd = res.get(CaptureResult.LENS_FOCUS_DISTANCE);
+        if (fd != null) { focusMin = Math.min(focusMin, fd); focusMax = Math.max(focusMax, fd); }
         synchronized (frameMeta) {
             frameMeta.append(res.get(CaptureResult.SENSOR_TIMESTAMP)).append(',')
                     .append(res.get(CaptureResult.SENSOR_EXPOSURE_TIME)).append(',')
@@ -449,16 +588,11 @@ public class CaptureActivity extends Activity {
     private void onRecTap() {
         if (state == State.IDLE && ses != null) {
             state = State.CHECKS;
-            spinner.setEnabled(false);
-            checksBox.setEnabled(false);
             dir = Util.newCapture(this, "video");
+            if (deep) setRecLook(true);
             new Thread(this::checksThenRecord).start();
         } else if (state == State.RECORDING) {
-            long rel = SystemClock.elapsedRealtime() - recStart;
-            if (rel < Parallax.totalMs()) {
-                android.widget.Toast.makeText(this, "Ещё немного: выполните движения по стрелкам", android.widget.Toast.LENGTH_SHORT).show();
-                return;
-            }
+            if (SystemClock.elapsedRealtime() - recStart < 1200) return;
             stopRecording();
         }
     }
@@ -472,7 +606,7 @@ public class CaptureActivity extends Activity {
     private void checksThenRecord() {
         results.clear();
         try {
-            if (checksBox.isChecked()) runChecks();
+            if (deep) runChecks();
         } catch (Exception e) {
             results.add(Analyzer.line("na", "Проверки", "сбой: " + e));
         }
@@ -702,7 +836,7 @@ public class CaptureActivity extends Activity {
     // ---------- запись видео ----------
     private void startRecording() {
         try {
-            say("Запись… Нажмите квадрат, чтобы остановить.");
+            say("");
             if (ses != null) ses.close();
             ses = null;
             StreamConfigurationMap map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
@@ -734,7 +868,10 @@ public class CaptureActivity extends Activity {
             rb.addTarget(preview());
             rb.addTarget(mr.getSurface());
             rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+            if (torch) { rb.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON); rb.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH); }
             applyZoom(rb);
+            focusMin = Float.MAX_VALUE;
+            focusMax = 0;
             synchronized (frameMeta) { frameMeta.setLength(0); frameMeta.append("t_ns,exposure_ns,iso,focus_diopters,aperture,focal_mm,ae_state,af_state\n"); }
             state = State.RECORDING;
             sensors.start();
@@ -746,7 +883,7 @@ public class CaptureActivity extends Activity {
         } catch (Exception e) {
             say("Запись не началась: " + e.getMessage());
             state = State.IDLE;
-            runOnUiThread(() -> { spinner.setEnabled(true); checksBox.setEnabled(true); });
+            runOnUiThread(() -> setRecLook(false));
             reopenPreview();
         }
     }
@@ -788,7 +925,7 @@ public class CaptureActivity extends Activity {
         if (i >= 0) {
             chView.dir = par.seq[i];
             chView.progress = prog[0];
-            chView.text = "Сдвиньте телефон " + Parallax.DIR_NAMES[par.seq[i]];
+            chView.text = "чуть сдвиньте телефон " + Parallax.DIR_NAMES[par.seq[i]];
             chView.result = -1;
             shownCh = i;
         } else {
@@ -802,9 +939,6 @@ public class CaptureActivity extends Activity {
             if (rel < Parallax.LEAD_MS) { chView.result = -1; }
         }
         chView.invalidate();
-        long left = Parallax.totalMs() - rel;
-        if (left > 0) status.setText(i >= 0 ? "Команда " + (i + 1) + " из " + Parallax.N_CH + ": двигайте телефон по стрелке" : "Приготовьтесь: сейчас появится стрелка");
-        else status.setText("Готово. Можно остановить запись квадратом.");
         timer.postDelayed(this::sample, 110);
     }
 
@@ -827,9 +961,11 @@ public class CaptureActivity extends Activity {
     private static MediaRecorder newLegacyRecorder() { return new MediaRecorder(); }
 
     private void tick() {
-        if (state != State.RECORDING) { timer.setText(""); return; }
+        if (state != State.RECORDING) { timer.setVisibility(View.GONE); return; }
         long s = (SystemClock.elapsedRealtime() - recStart) / 1000;
-        timer.setText(String.format(Locale.US, "● %d:%02d", s / 60, s % 60));
+        timer.setVisibility(View.VISIBLE);
+        timer.setBackground(Ui.round(this, Color.rgb(235, 64, 52), 0, 14));
+        timer.setText(String.format(Locale.US, "%d:%02d", s / 60, s % 60));
         timer.postDelayed(this::tick, 500);
     }
 
@@ -843,18 +979,41 @@ public class CaptureActivity extends Activity {
         mr = null;
         sensors.stop();
         setRecLook(false);
-        say("Сохраняю и подписываю…");
         final File d = dir;
+        final CaptureResult lastRes = last;
+        final float fMin = focusMin, fMax = focusMax;
+        final android.content.Context app = getApplicationContext();
+        closeCamera();
+        Intent open = new Intent(this, PostActivity.class);
+        open.putExtra("dir", d.getAbsolutePath());
+        open.putExtra("fresh", true);
+        startActivity(open);
+        finish();
         final float lux = sensors.lux(), az = sensors.azimuthDeg();
         final Location loc = places.best();
         new Thread(() -> {
             Parallax.Report pr = finishParallax();
+            List<String> bg = new ArrayList<>();
+            if (pr != null && lastRes != null && !deep) {
+                Long exp = lastRes.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+                Integer iso = lastRes.get(CaptureResult.SENSOR_SENSITIVITY);
+                Float ap = lastRes.get(CaptureResult.LENS_APERTURE);
+                double[] sn = loc == null ? null : Util.sun(loc.getLatitude(), loc.getLongitude(), System.currentTimeMillis());
+                bg.add(Analyzer.brightness(pr.lumaMean, pr.lumaP90, exp == null ? 0 : exp, iso == null ? 0 : iso, ap == null ? 0 : ap, sn == null ? Double.NaN : sn[0]));
+            }
+            if (fMax > 0) {
+                String a = fMin < 0.05f ? "∞" : String.format(Locale.US, "%.0f", 100 / fMin), z = String.format(Locale.US, "%.0f", 100 / fMax);
+                bg.add(Analyzer.line("info", "Фокус во время съёмки", "резкость ходила от " + z + " до " + a + " см; живая сцена с глубиной обычно даёт разброс, экран — почти одно расстояние"));
+            }
+            List<String> head = new ArrayList<>();
             if (pr != null) {
                 Util.writeText(new File(d, "parallax.json"), pr.json);
                 Util.writeText(new File(d, "checks/parallax_lines.txt"), String.join("\n", pr.lines));
-                String old = Util.readText(new File(d, "checks/summary.txt")).trim();
-                Util.writeText(new File(d, "checks/summary.txt"), String.join("\n", pr.lines) + (old.isEmpty() ? "" : "\n" + old));
+                head.addAll(pr.lines);
             }
+            head.addAll(bg);
+            String old = Util.readText(new File(d, "checks/summary.txt")).trim();
+            Util.writeText(new File(d, "checks/summary.txt"), String.join("\n", head) + (old.isEmpty() ? "" : "\n" + old));
             synchronized (frameMeta) { Util.writeText(new File(d, "frames_meta.csv"), frameMeta.toString()); }
             Util.writeText(new File(d, "sensors.csv"), sensors.csv());
             Util.writeText(new File(d, "location.json"), places.json());
@@ -863,7 +1022,7 @@ public class CaptureActivity extends Activity {
             String cap = String.format(Locale.US,
                     "{\"camera_id\":\"%s\",\"zoom\":" + zoom + ",\"facing\":\"%s\",\"video\":\"%dx%d\",\"duration_ms\":%d,\"checks\":%b,\"lux\":%.1f,\"azimuth_deg\":%.1f,\"location\":%s,\"sun\":%s}",
                     camId, facing != null && facing == CameraMetadata.LENS_FACING_FRONT ? "front" : "back", videoSize.getWidth(), videoSize.getHeight(), durMs,
-                    checksBox.isChecked(), lux, az,
+                    deep, lux, az,
                     loc == null ? "null" : String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%.1f}", loc.getLatitude(), loc.getLongitude(), loc.getAccuracy()),
                     sun == null ? "null" : String.format(Locale.US, "{\"elevation\":%.1f,\"azimuth\":%.1f}", sun[0], sun[1]));
             Util.writeText(new File(d, "capture.json"), cap);
@@ -874,21 +1033,12 @@ public class CaptureActivity extends Activity {
                 Util.writeText(new File(d, "checks/summary.txt"), String.join("\n", extra));
             }
             String proof = Prover.sign(d, cap);
-            Uri g = Util.saveToGallery(this, new File(d, "video.mp4"), "HANIS_" + d.getName() + ".mp4");
+            Uri g = Util.saveToGallery(app, new File(d, "video.mp4"), "HANIS_" + d.getName() + ".mp4");
             if (g != null) Util.writeText(new File(d, "gallery_uri.txt"), g.toString());
-            runOnUiThread(() -> {
-                state = State.IDLE;
-                spinner.setEnabled(true);
-                checksBox.setEnabled(true);
-                Social.Post post = Social.load(this, d);
-                post.created = System.currentTimeMillis();
-                Social.save(post);
-                Intent it = new Intent(this, PostActivity.class);
-                it.putExtra("dir", d.getAbsolutePath());
-                it.putExtra("fresh", true);
-                startActivity(it);
-                finish();
-            });
+            Social.Post post = Social.load(app, d);
+            post.created = System.currentTimeMillis();
+            Social.save(post);
+            state = State.IDLE;
         }).start();
     }
 }

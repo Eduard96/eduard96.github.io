@@ -41,7 +41,42 @@ public class PostActivity extends Activity {
         super.onCreate(b);
         getWindow().setStatusBarColor(Ui.BG);
         dir = new File(getIntent().getStringExtra("dir"));
-        build();
+        if (new File(dir, "post.json").exists()) build();
+        else waiting();
+    }
+
+    /** Пока в фоне идут проверки и подпись: видео уже играет. */
+    private void waiting() {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackgroundColor(Color.BLACK);
+        VideoView vv = new VideoView(this);
+        f.addView(vv, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        File video = new File(dir, "video.mp4");
+        if (video.exists()) {
+            vv.setVideoPath(video.getAbsolutePath());
+            vv.setOnPreparedListener(mp -> { mp.setLooping(true); vv.start(); });
+        }
+        LinearLayout pill = new LinearLayout(this);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(Ui.round(this, Color.argb(170, 13, 16, 19), 0, 22));
+        pill.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
+        android.widget.ProgressBar pb = new android.widget.ProgressBar(this);
+        pill.addView(pb, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+        TextView t = Ui.text(this, "  Проверяю в фоне: параллакс, датчики, подпись…", Ui.TEXT, 13);
+        pill.addView(t);
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        pl.bottomMargin = Ui.dp(this, 40);
+        f.addView(pill, pl);
+        setContentView(f);
+        poll(vv);
+    }
+
+    private void poll(VideoView vv) {
+        vv.postDelayed(() -> {
+            if (isFinishing()) return;
+            if (new File(dir, "post.json").exists()) { vv.stopPlayback(); build(); }
+            else poll(vv);
+        }, 600);
     }
 
     private void build() {

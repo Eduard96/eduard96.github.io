@@ -102,6 +102,12 @@ final class Parallax {
             int c = argb[i];
             g[i] = (((c >> 16) & 255) * 77 + ((c >> 8) & 255) * 150 + (c & 255) * 29) >> 8;
         }
+        int[] hist = new int[256];
+        long sum = 0;
+        for (int v : g) { hist[v]++; sum += v; }
+        lumaMean = sum / (double) g.length;
+        int acc = 0;
+        for (int v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= g.length / 10) { lumaP90 = v; break; } }
         int k = nFrames % 4;
         ring[k] = g;
         ringT[k] = tMs;
@@ -132,6 +138,7 @@ final class Parallax {
     }
 
     private final double[][] visAcc = new double[N_CH][2];
+    private double lumaMean = -1, lumaP90 = -1;
 
     private int activeIdx(long rel) {
         float[] p = new float[1];
@@ -275,7 +282,7 @@ final class Parallax {
     static final class Report {
         double parallaxPx, planarShare, coupling, rx, ry, slope, pathCm, rotDeg;
         int pairsUsed, steps;
-        double P, C, Q, M;
+        double P, C, Q, M, lumaMean, lumaP90;
         boolean planar;
         String json;
         List<String> lines = new ArrayList<>();
@@ -286,6 +293,8 @@ final class Parallax {
         for (int i = 0; i < N_CH; i++) if (chResult[i] < 0 && chStart[i] != null) finishChallenge(i);
         Report r = new Report();
         r.steps = steps.size();
+        r.lumaMean = lumaMean;
+        r.lumaP90 = lumaP90;
         r.pathCm = path * 100;
         r.rotDeg = Math.toDegrees(rotTotal);
 

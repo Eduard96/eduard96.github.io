@@ -330,6 +330,10 @@ public class MainActivity extends Activity {
         else content.addView(grid(mine));
 
         content.addView(section("Лаборатория"));
+        boolean deep = Social.prefs(this).getBoolean("deep", false);
+        content.addView(Ui.tile(this, (deep ? "◉  " : "○  ") + "Глубокие проверки перед записью: " + (deep ? "вкл" : "выкл"),
+                "Вспышка, прогон фокуса, мерцание, RAW, эхо (≈8 с неподвижно перед стартом). Обычно выключено: камера стартует сразу, проверки идут в фоне.", Ui.WARN,
+                v -> { Social.prefs(this).edit().putBoolean("deep", !deep).apply(); render(); }));
         content.addView(Ui.tile(this, "◈  AR-проверка глубины", "10 с: карта глубины ARCore, путь телефона в метрах, датчики.", Ui.WARN,
                 v -> startActivity(new Intent(this, ArCaptureActivity.class))));
         content.addView(Ui.tile(this, "▦  Все съёмки и пакеты", "Сырые папки съёмок, проверка подписи, отправка пакета для сервера.", Ui.OK,

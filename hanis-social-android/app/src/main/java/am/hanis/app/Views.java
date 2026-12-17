@@ -156,57 +156,50 @@ final class Views {
         }
     }
 
-    /** Команда во время записи: стрелка, подпись и полоска времени. */
+    /** Мягкая подсказка во время записи: небольшая плашка со стрелкой; запись не останавливает. */
     static final class Challenge extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         int dir = -1;          // 0 влево 1 вправо 2 вверх 3 вниз
         float progress;
         String text = "";
-        int result = -1;       // показать итог предыдущей команды
+        int result = -1;       // итог предыдущей подсказки
 
         Challenge(Context c) { super(c); }
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight();
+            float w = getWidth(), h = getHeight(), d = getResources().getDisplayMetrics().density;
+            float cy = h * 0.2f;
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextSize(14 * d);
             if (dir >= 0) {
-                float cx = w / 2, cy = h * 0.42f, L = Math.min(w, h) * 0.16f;
-                c.save();
-                c.rotate(dir == 0 ? 180 : dir == 1 ? 0 : dir == 2 ? -90 : 90, cx, cy);
-                float shift = (float) Math.sin(progress * Math.PI * 4) * L * 0.18f;
-                Path a = new Path();
-                a.moveTo(cx - L + shift, cy - L * 0.18f);
-                a.lineTo(cx + L * 0.25f + shift, cy - L * 0.18f);
-                a.lineTo(cx + L * 0.25f + shift, cy - L * 0.5f);
-                a.lineTo(cx + L + shift, cy);
-                a.lineTo(cx + L * 0.25f + shift, cy + L * 0.5f);
-                a.lineTo(cx + L * 0.25f + shift, cy + L * 0.18f);
-                a.lineTo(cx - L + shift, cy + L * 0.18f);
-                a.close();
+                String arrow = Parallax.DIR_ARROWS[dir];
+                float tw = p.measureText(text) + 52 * d, ph = 40 * d;
+                RectF r = new RectF(w / 2 - tw / 2, cy - ph / 2, w / 2 + tw / 2, cy + ph / 2);
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.argb(215, 232, 184, 106));
-                c.drawPath(a, p);
-                c.restore();
-                p.setColor(Color.argb(120, 0, 0, 0));
-                float bw = w * 0.6f, by = cy + L * 1.35f;
-                c.drawRoundRect(new RectF(cx - bw / 2, by, cx + bw / 2, by + 10), 5, 5, p);
+                p.setColor(Color.argb(150, 0, 0, 0));
+                c.drawRoundRect(r, ph / 2, ph / 2, p);
                 p.setColor(Ui.WARN);
-                c.drawRoundRect(new RectF(cx - bw / 2, by, cx - bw / 2 + bw * progress, by + 10), 5, 5, p);
+                c.drawRoundRect(new RectF(r.left + ph / 2, r.bottom - 3 * d, r.left + ph / 2 + (r.width() - ph) * progress, r.bottom - 1 * d), d, d, p);
+                float sh = (float) Math.sin(progress * Math.PI * 6) * 3 * d;
+                float ax = r.left + 22 * d + (dir == 0 ? -sh : dir == 1 ? sh : 0), ay = cy + 6 * d + (dir == 2 ? -sh : dir == 3 ? sh : 0);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(20 * d);
+                c.drawText(arrow, ax, ay + 1 * d, p);
+                p.setTextSize(14 * d);
                 p.setColor(Color.WHITE);
-                p.setTextAlign(Paint.Align.CENTER);
-                p.setTypeface(Typeface.DEFAULT_BOLD);
-                p.setTextSize(Math.min(w, h) * 0.06f);
-                p.setShadowLayer(8, 0, 0, Color.BLACK);
-                c.drawText(text, cx, by + p.getTextSize() * 1.8f, p);
-                p.clearShadowLayer();
+                p.setTextAlign(Paint.Align.LEFT);
+                c.drawText(text, r.left + 40 * d, cy + 5 * d, p);
             } else if (result >= 0) {
+                String t = result == 2 ? "✓ сцена живая" : result == 1 ? "◐ почти" : "· продолжайте снимать";
+                float tw = p.measureText(t) + 32 * d, ph = 36 * d;
+                RectF r = new RectF(w / 2 - tw / 2, cy - ph / 2, w / 2 + tw / 2, cy + ph / 2);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb(150, 0, 0, 0));
+                c.drawRoundRect(r, ph / 2, ph / 2, p);
+                p.setColor(result == 2 ? Ui.OK : result == 1 ? Ui.WARN : Color.WHITE);
                 p.setTextAlign(Paint.Align.CENTER);
-                p.setTypeface(Typeface.DEFAULT_BOLD);
-                p.setTextSize(Math.min(w, h) * 0.22f);
-                p.setColor(result == 2 ? Ui.OK : result == 1 ? Ui.WARN : Ui.BAD);
-                p.setShadowLayer(10, 0, 0, Color.BLACK);
-                c.drawText(result == 2 ? "✓" : result == 1 ? "◐" : "✗", w / 2, h * 0.46f, p);
-                p.clearShadowLayer();
+                c.drawText(t, w / 2, cy + 5 * d, p);
             }
         }
     }
