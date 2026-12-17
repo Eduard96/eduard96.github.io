@@ -370,8 +370,8 @@ public class CaptureActivity extends Activity {
         g.setColor(Color.rgb(235, 64, 52));
         recInner.setBackground(g);
         recInner.animate().scaleX(recording ? 0.5f : 1f).scaleY(recording ? 0.5f : 1f).setDuration(180).start();
-        lensRow.animate().alpha(recording ? 0f : 1f).setDuration(180).start();
-        flipBtn.animate().alpha(recording ? 0f : 1f).setDuration(180).start();
+        if (lensRow != null) lensRow.animate().alpha(recording ? 0f : 1f).setDuration(180).start();
+        if (flipBtn != null) flipBtn.animate().alpha(recording ? 0f : 1f).setDuration(180).start();
     }
 
     /** Короткая подсказка сверху; пустая строка прячет её. */

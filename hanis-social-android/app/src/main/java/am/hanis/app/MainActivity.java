@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        installCrashLog(this);
         getWindow().setStatusBarColor(Ui.BG);
         getWindow().setNavigationBarColor(Ui.CARD);
         FrameLayout root = new FrameLayout(this);
@@ -340,6 +341,22 @@ public class MainActivity extends Activity {
                 v -> startActivity(new Intent(this, GalleryActivity.class))));
         content.addView(Ui.tile(this, "?  Что проверяется", "Все проверки: что делает телефон, что сделает сервер.", Ui.MUTED,
                 v -> startActivity(new Intent(this, InfoActivity.class))));
+        java.io.File crash = new java.io.File(getExternalFilesDir(null), "crash.txt");
+        if (crash.exists()) {
+            String txt = Util.readText(crash);
+            TextView ct = Ui.text(this, "Последний сбой (нажмите, чтобы скопировать и очистить):\n" + (txt.length() > 1500 ? txt.substring(0, 1500) : txt), Ui.BAD, 11);
+            ct.setBackground(Ui.round(this, Ui.CARD, Ui.LINE, 12));
+            ct.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+            ct.setOnClickListener(v -> {
+                android.content.ClipboardManager cb = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cb.setPrimaryClip(android.content.ClipData.newPlainText("HANIS crash", txt));
+                //noinspection ResultOfMethodCallIgnored
+                crash.delete();
+                android.widget.Toast.makeText(this, "Скопировано", android.widget.Toast.LENGTH_SHORT).show();
+                render();
+            });
+            content.addView(ct);
+        }
         TextView perms = Ui.text(this, permsLine(), Ui.MUTED, 12);
         perms.setPadding(0, Ui.dp(this, 10), 0, 0);
         content.addView(perms);
@@ -415,6 +432,26 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Сохранить", (d, w) -> { Social.setMe(this, e.getText().toString()); render(); })
                 .setNegativeButton("Отмена", null)
                 .show();
+    }
+
+    // ---------- журнал сбоев ----------
+    static void installCrashLog(android.content.Context c) {
+        final java.io.File f = new java.io.File(c.getExternalFilesDir(null), "crash.txt");
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        if (prev instanceof CrashLogger) return;
+        Thread.setDefaultUncaughtExceptionHandler(new CrashLogger(f, prev));
+    }
+
+    static final class CrashLogger implements Thread.UncaughtExceptionHandler {
+        private final java.io.File f;
+        private final Thread.UncaughtExceptionHandler prev;
+        CrashLogger(java.io.File f, Thread.UncaughtExceptionHandler prev) { this.f = f; this.prev = prev; }
+        @Override public void uncaughtException(Thread t, Throwable e) {
+            java.io.StringWriter sw = new java.io.StringWriter();
+            e.printStackTrace(new java.io.PrintWriter(sw));
+            Util.writeText(f, new java.util.Date() + "\n" + sw);
+            if (prev != null) prev.uncaughtException(t, e);
+        }
     }
 
     // ---------- доступы ----------
