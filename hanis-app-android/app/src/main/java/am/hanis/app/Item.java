@@ -14,7 +14,8 @@ final class Item {
     String id, author, text = "", topic = "", city = "", scene;
     long created;
     int views, likes, coms, shares, dur;
-    boolean demo, liked, saved;
+    boolean demo, liked, saved, at;
+    double lat, lon;
     final int[] feels = new int[Feel.values().length];
     final Map<String, Integer> words = new LinkedHashMap<>();
     Feel mine;

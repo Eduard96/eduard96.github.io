@@ -43,7 +43,15 @@ final class Social {
         int likes, base, trust, durS;
         boolean hasLoc, planar, anyBad;
         double lat, lon;
-        final List<Post> witnesses = new ArrayList<>();
+        final List<Post> witnesses = new ArrayList<>();      // сняли рядом в то же время
+        final Set<String> marked = new java.util.LinkedHashSet<>();     // сами отметились свидетелями
+
+        /** Сколько людей подтверждают момент, не считая автора. */
+        int nWit() {
+            Set<String> s = new HashSet<>(marked);
+            for (Post w : witnesses) s.add(w.author);
+            return s.size();
+        }
         String why = "";
     }
 
@@ -83,6 +91,8 @@ final class Social {
             JSONObject loc = cap.optJSONObject("location");
             if (loc != null) { p.hasLoc = true; p.lat = loc.optDouble("lat"); p.lon = loc.optDouble("lon"); }
         } catch (Exception ignored) { }
+        JSONObject w = p.j.optJSONObject("witness");
+        if (w != null) for (java.util.Iterator<String> it = w.keys(); it.hasNext(); ) p.marked.add(it.next());
         String h = Util.sha256(new File(dir, "manifest.json"));
         p.code = h.length() >= 8 ? h.substring(0, 8).toUpperCase(Locale.US) : "—";
         StringBuilder why = new StringBuilder();
@@ -144,12 +154,51 @@ final class Social {
                 a.witnesses.add(b);
                 authors.add(b.author);
             }
-            int bonus = Math.min(25, authors.size() * 9);
+            authors.removeAll(a.marked);
+            int bonus = Math.min(25, a.marked.size() * 12 + authors.size() * 6);
             int t = a.base + bonus;
             if (a.planar) t = Math.min(t, 35);
             else if (a.anyBad) t = Math.min(t, 60 + bonus / 2);
             a.trust = Math.max(0, Math.min(100, t));
         }
+    }
+
+    /** Последнее известное место телефона не старше трёх минут. */
+    static android.location.Location here(Context c) {
+        android.location.Location best = null;
+        try {
+            android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            for (String p : lm.getProviders(true)) {
+                android.location.Location l = lm.getLastKnownLocation(p);
+                if (l == null || System.currentTimeMillis() - l.getTime() > 180_000) continue;
+                if (best == null || l.getAccuracy() < best.getAccuracy()) best = l;
+            }
+        } catch (SecurityException ignored) { }
+        return best;
+    }
+
+    /** Почему я могу быть свидетелем: своя съёмка рядом или я сам сейчас здесь. null — основания нет. */
+    static String basis(Context c, Post p) {
+        String me = me(c);
+        if (!p.published || !p.hasLoc || p.author.equals(me)) return null;
+        for (Post w : p.witnesses) if (w.author.equals(me))
+            return "вы снимали в " + Math.round(meters(p.lat, p.lon, w.lat, w.lon)) + " м, разница " + Math.max(1, Math.abs(p.created - w.created) / 60000) + " мин";
+        android.location.Location l = here(c);
+        if (l != null && System.currentTimeMillis() - p.created < WITNESS_MS && meters(p.lat, p.lon, l.getLatitude(), l.getLongitude()) < WITNESS_M)
+            return "вы сейчас в " + Math.round(meters(p.lat, p.lon, l.getLatitude(), l.getLongitude())) + " м от этого места";
+        return null;
+    }
+
+    static void witness(Context c, Post p, String basis) {
+        String me = me(c);
+        try {
+            JSONObject w = p.j.optJSONObject("witness");
+            if (w == null) w = new JSONObject();
+            if (w.has(me)) { w.remove(me); p.marked.remove(me); }
+            else { w.put(me, new JSONObject().put("ts", System.currentTimeMillis()).put("basis", basis)); p.marked.add(me); }
+            p.j.put("witness", w);
+        } catch (Exception ignored) { }
+        save(p);
     }
 
     static double meters(double la1, double lo1, double la2, double lo2) {

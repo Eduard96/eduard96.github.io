@@ -52,7 +52,7 @@ import java.util.Map;
 
 /** HANIS: лента, интересное, рядом, подборки по чувствам, настроения, сообщество, аналитика, профиль. */
 public class MainActivity extends Activity {
-    static final int HOME = 0, SEARCH = 1, BELL = 2, ME = 3, MOOD = 4, COMMUNITY = 5;
+    static final int HOME = 0, SEARCH = 1, BELL = 2, ME = 3, MOOD = 4, COMMUNITY = 5, MAP = 6;
     static final int FEED = 0, TALK = 1, MOODS = 2, NEAR = 3;      // виды карточек
 
     int screen = HOME, homeTab = 0, subTab = 0, commTab = 0;
@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     int nearSort = 0;
     boolean nearTrust;
     List<Item> items = new ArrayList<>();
+    static boolean fresh;
     private FrameLayout root, stage;
     private final ArrayDeque<View> stack = new ArrayDeque<>();     // экраны поверх: просмотр, аналитика
     private Pager feedPager, viewPager;
@@ -87,6 +88,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (fresh) {          // только что опубликовано: показать первым в ленте
+            fresh = false;
+            while (!stack.isEmpty()) root.removeView(stack.pop());
+            if (viewPager != null) { viewPager.stop(); viewPager = null; }
+            if (feedPager != null) { feedPager.stop(); feedPager = null; }
+            screen = HOME;
+            homeTab = 0;
+            feedPos = 0;
+        }
         reload();
         if (viewPager != null) viewPager.resume();
     }
@@ -131,7 +141,7 @@ public class MainActivity extends Activity {
     int dp(float v) { return Ui.dp(this, v); }
 
     Pal pal() {
-        boolean dark = screen == HOME ? homeTab != 1 : screen == BELL || screen == ME || screen == COMMUNITY;
+        boolean dark = screen == HOME ? homeTab != 1 : screen == BELL || screen == ME || screen == COMMUNITY || screen == MAP;
         return Pal.of(this, dark);
     }
 
@@ -146,6 +156,7 @@ public class MainActivity extends Activity {
     // =====================================================================
     void show() {
         Pal p = pal();
+        if (screen != MAP && mapPlaces != null) { mapPlaces.stop(); mapPlaces = null; }
         if (feedPager != null) { feedPos = feedPager.current(); feedPager.stop(); feedPager = null; }
         bars(p.bg, p.bg, !p.dark);
         root.setBackgroundColor(p.bg);
@@ -158,6 +169,7 @@ public class MainActivity extends Activity {
             case BELL: bell(col, body, p); break;
             case ME: me(col, body, p); break;
             case MOOD: moods(col, body, p); break;
+            case MAP: map(col, body, p); break;
             default: community(col, body, p);
         }
         col.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -168,6 +180,7 @@ public class MainActivity extends Activity {
     }
 
     void go(int s) {
+        if (s != MAP) mapAt = null;
         if (s == HOME && screen == HOME) { feedPos = 0; if (feedPager != null) { feedPager.smoothScrollToPosition(0); return; } }
         screen = s;
         if (s == SEARCH) query = "";
@@ -181,7 +194,7 @@ public class MainActivity extends Activity {
         if (last instanceof Sheet) { ((Sheet) last).close(); return; }
         if (!stack.isEmpty()) { pop(); return; }
         if (screen == SEARCH && !query.isEmpty()) { query = ""; show(); return; }
-        if (screen == MOOD || screen == COMMUNITY) { go(SEARCH); return; }
+        if (screen == MOOD || screen == COMMUNITY || screen == MAP) { go(SEARCH); return; }
         if (screen != HOME) { go(HOME); return; }
         if (homeTab != 0) { homeTab = 0; show(); return; }
         super.onBackPressed();
@@ -320,13 +333,14 @@ public class MainActivity extends Activity {
         String[] n = {"Лента", "Интересное", "Рядом"};
         for (int i = 0; i < 3; i++) {
             final int k = i;
-            FrameLayout f = new FrameLayout(this);
-            TextView t = txt(n[i], homeTab == i ? p.text : p.muted, 14, homeTab == i ? 600 : 500);
-            f.addView(t, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+            TextView f = txt(n[i], homeTab == i ? p.text : p.muted, 14, homeTab == i ? 600 : 500);
+            f.setGravity(Gravity.CENTER);
+            f.setSingleLine(true);
             if (homeTab == i) {
-                View u = new View(this);
-                u.setBackground(Ui.round(this, p.accent, 0, 2));
-                f.addView(u, new FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM));
+                android.graphics.drawable.LayerDrawable u = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{Ui.round(this, p.accent, 0, 2)});
+                u.setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+                u.setLayerHeight(0, dp(3));
+                f.setBackground(u);
             }
             f.setOnClickListener(v -> { if (homeTab != k) { homeTab = k; show(); } });
             tabs.addView(f, lp(-2, dp(40), dp(9), dp(4), dp(9), 0));
@@ -392,6 +406,7 @@ public class MainActivity extends Activity {
         c.addView(ico(Ico.DOWN, p.text, 4, null), new LinearLayout.LayoutParams(dp(22), dp(22)));
         c.setOnClickListener(v -> citySheet());
         h.addView(c, new LinearLayout.LayoutParams(-2, dp(34)));
+        h.addView(chip("Карта", p.chipOn, p.dark ? Color.WHITE : p.accent, v -> { int i = Arrays.asList(Store.CITIES).indexOf(city); if (i >= 0) mapAt = new double[]{Store.AT[i][0], Store.AT[i][1], 12.4}; go(MAP); }), lp(-2, dp(34), dp(8), 0, 0, 0));
         h.addView(ico(Ico.SLIDERS, nearSort > 0 || nearTrust ? p.accent : p.text, 9, v -> nearSheet()), lp(dp(42), dp(42), dp(4), 0, 0, 0));
         List<Item> l = new ArrayList<>();
         for (Item t : items) {
@@ -641,7 +656,7 @@ public class MainActivity extends Activity {
         b.setBackground(Ui.round(this, 0x8C14151F, 0, 17));
         b.setPadding(dp(4), dp(3), dp(12), dp(3));
         b.addView(new Views.TrustRing(this, t.post.trust, true), new LinearLayout.LayoutParams(dp(28), dp(28)));
-        b.addView(txt(t.post.witnesses.isEmpty() ? "снято в HANIS" : "свидетелей: " + (t.post.witnesses.size() + 1), Color.WHITE, 12, 600), lp(-2, -2, dp(7), 0, 0, 0));
+        b.addView(txt(t.post.nWit() == 0 ? "снято в HANIS" : "свидетелей: " + t.post.nWit(), Color.WHITE, 12, 600), lp(-2, -2, dp(7), 0, 0, 0));
         b.setOnClickListener(v -> openPost(t));
         return b;
     }
@@ -752,7 +767,7 @@ public class MainActivity extends Activity {
             TextView n = txt(t.author, p.text, 14.5f, 600);
             n.setSingleLine(true);
             who.addView(n);
-            who.addView(txt(Social.ago(t.created) + (t.demo ? " · демо" : t.post.witnesses.isEmpty() ? "" : " · свидетелей: " + (t.post.witnesses.size() + 1)), p.muted, 12, 400));
+            who.addView(txt(Social.ago(t.created) + (t.demo ? " · демо" : t.post.nWit() == 0 ? "" : " · свидетелей: " + t.post.nWit()), p.muted, 12, 400));
             a.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
             if (t.post != null) { View r = new Views.TrustRing(MainActivity.this, t.post.trust, true); ((Views.TrustRing) r).ink = p.text; r.setOnClickListener(v -> openPost(t)); a.addView(r, lp(dp(32), dp(32), 0, 0, dp(4), 0)); }
             a.addView(ico(Ico.DOTS, p.text, 8, v -> menu(t)), new LinearLayout.LayoutParams(dp(38), dp(38)));
@@ -873,6 +888,30 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         LinearLayout c = Ui.column(this);
         c.setPadding(dp(12), dp(4), dp(12), dp(16));
+        FrameLayout mp = new FrameLayout(this);
+        Media.round(mp, 16);
+        mp.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF17182A, 0xFF241F4A}));
+        View fog = new View(this) {
+            private final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas g) {
+                float w = getWidth(), z = getHeight();
+                Feel[] e = {Feel.JOY, Feel.CALM, Feel.LOVE, Feel.SAD, Feel.INSPIRE};
+                float[] x = {.60f, .72f, .84f, .93f, .77f}, y = {.35f, .85f, .30f, .75f, .1f};
+                for (int i = 0; i < 5; i++) {
+                    int k = e[i].color & 0xFFFFFF;
+                    q.setShader(new android.graphics.RadialGradient(w * x[i], z * y[i], z * .85f, 0xB0000000 | k, k, Shader.TileMode.CLAMP));
+                    g.drawCircle(w * x[i], z * y[i], z * .85f, q);
+                }
+            }
+        };
+        mp.addView(fog, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout ml = Ui.column(this);
+        ml.setPadding(dp(16), 0, 0, 0);
+        ml.addView(txt("Карта чувств", Color.WHITE, 17, 700));
+        ml.addView(txt("что и где люди чувствуют", 0xCCFFFFFF, 12.5f, 500));
+        mp.addView(ml, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+        mp.setOnClickListener(v -> { mapMine = false; go(MAP); });
+        c.addView(mp, lp(-1, dp(84), dp(4), 0, dp(4), dp(8)));
         LinearLayout two = row();
         two.addView(door(p, Views.LOGO_HEART, "Лента настроений", () -> { mood = null; go(MOOD); }), lp(0, dp(58), dp(4), 0, dp(4), 0));
         two.addView(door(p, Views.LOGO_PEOPLE, "Сообщество", () -> go(COMMUNITY)), lp(0, dp(58), dp(4), 0, dp(4), 0));
@@ -1058,6 +1097,164 @@ public class MainActivity extends Activity {
     }
 
     // =====================================================================
+    // карта чувств
+    // =====================================================================
+    Feel mapFeel;
+    boolean mapMine;
+    double[] mapAt;
+    private Probes.Places mapPlaces;
+
+    private void map(LinearLayout col, FrameLayout body, Pal p) {
+        LinearLayout h = head(col);
+        h.addView(ico(Ico.BACK, p.text, 8, v -> onBackPressed()), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        h.addView(txt("Карта чувств", p.text, 18, 700), lp(0, -2, dp(6), 0, 0, 0));
+        ((LinearLayout.LayoutParams) h.getChildAt(1).getLayoutParams()).weight = 1;
+        TextView mine = chip("Мои", mapMine ? p.accent : p.chip, mapMine ? Color.WHITE : p.text, null);
+        h.addView(mine, lp(-2, -2, 0, 0, dp(6), 0));
+
+        MapView m = new MapView(this, p, g -> place(g, p));
+        body.addView(m, new FrameLayout.LayoutParams(-1, -1));
+        if (mapAt != null) m.look(mapAt[0], mapAt[1], mapAt[2]);
+        Runnable fill = () -> m.set(points());
+        fill.run();
+        if (mapAt == null) m.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v, int a, int b, int c, int d, int e, int f, int g, int i) { m.removeOnLayoutChangeListener(this); m.fit(); }
+        });
+        mine.setOnClickListener(v -> { mapMine = !mapMine; mapAt = new double[]{m.lat(), m.lon(), m.level()}; show(); });
+
+        // отбор по чувству
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout r = row();
+        r.setPadding(dp(12), dp(10), dp(12), dp(10));
+        List<Runnable> paint = new ArrayList<>();
+        for (int i = -1; i < Feel.values().length; i++) {
+            final Feel f = Feel.at(i);
+            LinearLayout b = row();
+            b.setPadding(dp(f == null ? 14 : 6), 0, dp(12), 0);
+            if (f != null) b.addView(new Feel.Face(this, f), lp(dp(24), dp(24), 0, 0, dp(6), 0));
+            TextView t = txt(f == null ? "Все" : f == Feel.OTHER ? "Своё" : f.name, Color.WHITE, 12.5f, 600);
+            b.addView(t);
+            paint.add(() -> { boolean on = mapFeel == f; b.setBackground(Ui.round(this, on ? 0xF05B48F5 : p.dark ? 0xE01B1C29 : 0xF5FFFFFF, 0, 17)); t.setTextColor(on || p.dark ? Color.WHITE : p.text); });
+            b.setOnClickListener(v -> { mapFeel = mapFeel == f ? null : f; for (Runnable q : paint) q.run(); fill.run(); });
+            r.addView(b, lp(-2, dp(34), 0, 0, dp(7), 0));
+        }
+        for (Runnable q : paint) q.run();
+        hs.addView(r);
+        body.addView(hs, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        // место и «чувствую здесь»
+        LinearLayout low = row();
+        low.setPadding(dp(14), 0, dp(14), dp(24));
+        TextView here = txt("Что я чувствую здесь", Color.WHITE, 15, 600);
+        here.setGravity(Gravity.CENTER);
+        here.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF6E5BFF, 0xFF4A37EE}) {{ setCornerRadius(dp(25)); }});
+        here.setElevation(dp(6));
+        low.addView(here, new LinearLayout.LayoutParams(0, dp(50), 1));
+        Ico me = ico(Ico.PIN, p.text, 13, null);
+        me.setBackground(Ui.round(this, p.dark ? 0xF01B1C29 : 0xFFFFFFFF, 0, 25));
+        me.setElevation(dp(6));
+        low.addView(me, lp(dp(50), dp(50), dp(10), 0, 0, 0));
+        body.addView(low, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        if (mapPlaces != null) mapPlaces.stop();
+        final Probes.Places pl = new Probes.Places(this);
+        mapPlaces = pl;
+        pl.start();
+        m.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { }
+            @Override public void onViewDetachedFromWindow(View v) { pl.stop(); }
+        });
+        Runnable tick = new Runnable() { @Override public void run() {
+            if (!m.isAttachedToWindow()) return;
+            android.location.Location l = pl.best();
+            if (l != null) { m.me = new double[]{l.getLatitude(), l.getLongitude()}; m.invalidate(); }
+            m.postDelayed(this, 1000);
+        } };
+        m.post(tick);
+        me.setOnClickListener(v -> { if (m.me != null) m.look(m.me[0], m.me[1], 15); else needPlace(); });
+        here.setOnClickListener(v -> {
+            android.location.Location l = pl.best();
+            if (l == null) { needPlace(); return; }
+            pick(p, "Здесь и сейчас я чувствую…", null, (f, w) -> {
+                Store.sense(this, l, f, w);
+                m.look(l.getLatitude(), l.getLongitude(), Math.max(14, m.level()));
+                fill.run();
+                Toast.makeText(this, "Ваше чувство на карте", Toast.LENGTH_SHORT).show();
+            }).open(root);
+        });
+    }
+
+    private void needPlace() {
+        android.location.LocationManager lm = (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) { askPermissions(); return; }
+        if (!lm.isLocationEnabled()) { startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)); return; }
+        Toast.makeText(this, "Ищу место, ещё пара секунд…", Toast.LENGTH_SHORT).show();
+    }
+
+    private List<MapView.Pt> points() {
+        List<MapView.Pt> l = new ArrayList<>();
+        String me = Social.me(this);
+        for (Item t : items) {
+            if (!t.at || mapMine && t.mine == null) continue;
+            MapView.Pt q = new MapView.Pt();
+            q.lat = t.lat;
+            q.lon = t.lon;
+            q.item = t;
+            if (mapMine) q.f[t.mine.ordinal()] = 1;
+            else if (mapFeel == null) q.f = t.feels.clone();
+            else if (t.has(mapFeel) || t.share(mapFeel) >= 8) q.f[mapFeel.ordinal()] = t.feels[mapFeel.ordinal()];
+            if (mapFeel != null && q.f[mapFeel.ordinal()] == 0) continue;
+            if (mapFeel != null) { int k = q.f[mapFeel.ordinal()]; q.f = new int[q.f.length]; q.f[mapFeel.ordinal()] = k; }
+            l.add(q);
+        }
+        for (Store.Sense s : Store.senses(this)) {
+            if (mapMine && !s.who.equals(me) || mapFeel != null && s.feel != mapFeel) continue;
+            MapView.Pt q = new MapView.Pt();
+            q.lat = s.lat;
+            q.lon = s.lon;
+            q.sense = s;
+            q.f[s.feel.ordinal()] = 1;
+            l.add(q);
+        }
+        return l;
+    }
+
+    /** Что чувствуют в этой точке. */
+    private void place(MapView.Group g, Pal p) {
+        List<Feel> top = g.top();
+        Sheet s = new Sheet(this, p, top.isEmpty() ? "Здесь пока тихо" : "Здесь чувствуют " + top.get(0).acc);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout r = new LinearLayout(this);
+        for (MapView.Pt q : g.pts) if (q.item != null) {
+            LinearLayout c = Ui.column(this);
+            FrameLayout f = new FrameLayout(this);
+            f.addView(Media.of(this, q.item, false, false, 14), new FrameLayout.LayoutParams(-1, -1));
+            Feel t0 = q.item.mine != null ? q.item.mine : q.item.ranked().isEmpty() ? null : q.item.ranked().get(0);
+            if (t0 != null) f.addView(new Feel.Face(this, t0), new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM | Gravity.END));
+            c.addView(f, new LinearLayout.LayoutParams(dp(108), dp(146)));
+            TextView n = txt(q.item.text.isEmpty() ? q.item.author : q.item.text, p.text, 12, 500);
+            n.setMaxLines(2);
+            n.setEllipsize(TextUtils.TruncateAt.END);
+            c.addView(n, lp(dp(108), -2, 0, dp(6), 0, 0));
+            c.setOnClickListener(v -> { s.close(); openViewer(q.item); });
+            r.addView(c, lp(-2, -2, 0, 0, dp(10), dp(12)));
+        }
+        if (r.getChildCount() > 0) { hs.addView(r); s.body.addView(hs); }
+        for (MapView.Pt q : g.pts) if (q.sense != null) {
+            LinearLayout a = row();
+            a.setPadding(0, dp(6), 0, dp(6));
+            a.addView(new Feel.Face(this, q.sense.feel), lp(dp(30), dp(30), 0, 0, dp(11), 0));
+            a.addView(txt(q.sense.word.isEmpty() ? q.sense.feel.name : q.sense.word, p.text, 14.5f, 600), new LinearLayout.LayoutParams(0, -2, 1));
+            a.addView(txt(q.sense.who + " · " + Social.ago(q.sense.ts), p.muted, 12, 400));
+            s.body.addView(a);
+        }
+        feelBars(s.body, g.f, p, false);
+        s.open(root);
+    }
+
+    // =====================================================================
     // уведомления
     // =====================================================================
     private void bell(LinearLayout col, FrameLayout body, Pal p) {
@@ -1080,9 +1277,16 @@ public class MainActivity extends Activity {
                 }
                 for (Item t : items) {
                     if (t.post == null || !t.author.equals(me)) continue;
-                    if (!t.post.witnesses.isEmpty()) { c.addView(news(p, t, "Рядом был свидетель", t.post.witnesses.get(0).author + " снимал то же место. Доверие выросло до " + t.post.trust + ".", t.created, v -> openPost(t))); n++; }
+                    if (t.post.nWit() > 0) { c.addView(news(p, t, "Рядом был свидетель", (t.post.marked.isEmpty() ? t.post.witnesses.get(0).author : t.post.marked.iterator().next()) + " подтверждает это место и время. Доверие выросло до " + t.post.trust + ".", t.created, v -> openPost(t))); n++; }
                     int others = t.total() - (t.mine != null ? 1 : 0);
                     if (others > 0) { c.addView(news(p, t, "Ваш момент почувствовали: " + others, t.ranked().isEmpty() ? "" : "Чаще всего: " + t.ranked().get(0).name.toLowerCase(), t.created, v -> analytics(t))); n++; }
+                }
+                for (Item t : items) {
+                    if (t.post == null || t.post.marked.contains(me)) continue;
+                    String b = Social.basis(this, t.post);
+                    if (b == null) continue;
+                    c.addView(news(p, t, "Вы тоже это видели?", t.author + ": " + b + ". Отметьтесь свидетелем.", t.created, v -> openPost(t)));
+                    n++;
                 }
                 for (Item t : items) {
                     if (t.author.equals(me) || !Store.follows(this, t.author)) continue;
@@ -1129,27 +1333,98 @@ public class MainActivity extends Activity {
 
     void feelSheet(Item t) {
         Pal p = viewPager != null ? Pal.of(this, true) : pal();
-        Sheet s = new Sheet(this, p, "Что вы чувствуете?");
+        Sheet s = pick(p, "Что вы чувствуете?", t, (f, w) -> { if (f == Feel.OTHER) Store.own(this, t, w); else Store.feel(this, t, f); touched(); });
+        s.foot(Ui.button(this, "Аналитика и смыслы", p.accent, Color.WHITE, v -> { s.close(); analytics(t); }));
+        s.open(root);
+    }
+
+    interface Picked { void on(Feel f, String word); }
+
+    /** Все чувства и поле для своего. t может быть null: тогда без долей. */
+    Sheet pick(Pal p, String title, Item t, Picked done) {
+        Sheet s = new Sheet(this, p, title);
         LinearLayout r = null;
         Feel[] all = Feel.values();
         for (int i = 0; i < all.length; i++) {
-            if (i % 3 == 0) { r = new LinearLayout(this); s.body.addView(r, lp(-1, -2, 0, 0, 0, dp(8))); }
+            if (i % 4 == 0 && i < 8) { r = new LinearLayout(this); s.body.addView(r, lp(-1, -2, 0, 0, 0, dp(8))); }
             Feel f = all[i];
             LinearLayout c = Ui.column(this);
             c.setGravity(Gravity.CENTER);
             c.setPadding(0, dp(12), 0, dp(10));
-            boolean on = t.mine == f;
+            if (f == Feel.OTHER) continue;
+            boolean on = t != null && t.mine == f;
             c.setBackground(Ui.round(this, on ? p.chipOn : p.dark ? 0xFF22232F : p.chip, 0, 16));
-            c.addView(new Feel.Face(this, f), new LinearLayout.LayoutParams(dp(42), dp(42)));
-            c.addView(txt(f.name, p.text, 12.5f, 500), lp(-2, -2, 0, dp(6), 0, 0));
-            c.addView(txt(t.share(f) + "%", p.muted, 11.5f, 500));
-            c.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); Store.feel(this, t, f); s.close(); touched(); });
+            c.addView(new Feel.Face(this, f), new LinearLayout.LayoutParams(dp(40), dp(40)));
+            TextView fn = txt(f.name, p.text, 11, 500);
+            fn.setSingleLine(true);
+            fn.setLetterSpacing(-.02f);
+            c.addView(fn, lp(-2, -2, 0, dp(6), 0, 0));
+            if (t != null) c.addView(txt(t.share(f) + "%", p.muted, 11.5f, 500));
+            c.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); s.close(); done.on(f, ""); });
             LinearLayout.LayoutParams x = lp(0, -2, dp(4), 0, dp(4), 0);
             x.weight = 1;
             r.addView(c, x);
         }
-        s.foot(Ui.button(this, "Аналитика и смыслы", p.accent, Color.WHITE, v -> { s.close(); analytics(t); }));
-        s.open(root);
+        OwnBox own = new OwnBox(this, p, t == null || t.mine != Feel.OTHER ? "" : t.myWord, w -> { s.close(); done.on(Feel.OTHER, w); });
+        s.body.addView(own, lp(-1, -2, dp(4), dp(6), dp(4), dp(12)));
+        return s;
+    }
+
+    /** Своё чувство: поле и прежние слова. */
+    static final class OwnBox extends LinearLayout {
+        interface Word { void on(String w); }
+        final EditText e;
+
+        OwnBox(Activity a, Pal p, String now, Word done) {
+            super(a);
+            setOrientation(VERTICAL);
+            LinearLayout r = new LinearLayout(a);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setBackground(Ui.round(a, p.dark ? 0xFF22232F : p.chip, 0, 16));
+            r.setPadding(Ui.dp(a, 10), 0, Ui.dp(a, 4), 0);
+            r.addView(new Feel.Face(a, Feel.OTHER), new LayoutParams(Ui.dp(a, 32), Ui.dp(a, 32)));
+            e = new EditText(a);
+            e.setSingleLine(true);
+            e.setHint("своё чувство, словом");
+            e.setText(now);
+            e.setTypeface(Fonts.w(a, 500));
+            e.setTextSize(15);
+            e.setTextColor(p.text);
+            e.setHintTextColor(p.muted);
+            e.setBackground(null);
+            e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+            e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
+            e.setPadding(Ui.dp(a, 10), 0, Ui.dp(a, 6), 0);
+            r.addView(e, new LayoutParams(0, Ui.dp(a, 48), 1));
+            Ico ok = new Ico(a, Ico.CHECK, p.dark ? 0xFF9C8FFF : p.accent);
+            int q = Ui.dp(a, 11);
+            ok.setPadding(q, q, q, q);
+            Runnable go = () -> { String w = clean(e.getText().toString()); if (!w.isEmpty()) done.on(w); };
+            ok.setOnClickListener(v -> go.run());
+            e.setOnEditorActionListener((v, k, ev) -> { go.run(); return true; });
+            r.addView(ok, new LayoutParams(Ui.dp(a, 46), Ui.dp(a, 46)));
+            addView(r, new LayoutParams(-1, -2));
+            List<String> old = Store.owns(a);
+            if (!old.isEmpty()) {
+                Flow f = new Flow(a, Ui.dp(a, 8));
+                for (String w : old) {
+                    TextView c = Ui.text(a, w, p.text, 13);
+                    c.setTypeface(Fonts.w(a, 500));
+                    c.setBackground(Ui.round(a, p.dark ? 0xFF2B2C3A : p.chip, 0, 16));
+                    c.setPadding(Ui.dp(a, 13), Ui.dp(a, 6), Ui.dp(a, 13), Ui.dp(a, 6));
+                    c.setOnClickListener(v -> done.on(w));
+                    f.addView(c);
+                }
+                LayoutParams l = new LayoutParams(-1, -2);
+                l.topMargin = Ui.dp(a, 9);
+                addView(f, l);
+            }
+        }
+
+        static String clean(String x) {
+            x = x.trim().replace("|", "").replace(":", "").replace(",", " ");
+            return x.isEmpty() ? x : x.substring(0, 1).toUpperCase() + x.substring(1);
+        }
     }
 
     void comments(Item t, Runnable done) {
@@ -1199,8 +1474,20 @@ public class MainActivity extends Activity {
     void menu(Item t) {
         Pal p = viewPager != null ? Pal.of(this, true) : pal();
         Sheet s = new Sheet(this, p, null);
-        s.body.addView(line(p, "Аналитика и смыслы", Ico.EYE, false, v -> { s.close(); analytics(t); }));
+        s.body.addView(line(p, "Аналитика и смыслы", Ico.BULB, false, v -> { s.close(); analytics(t); }));
         s.body.addView(line(p, t.saved ? "Убрать из сохранённого" : "Сохранить", Ico.MARK, t.saved, v -> { t.saved = !t.saved; Store.save(this, t); s.close(); touched(); }));
+        if (t.post != null && !t.author.equals(Social.me(this))) {
+            String b = Social.basis(this, t.post);
+            boolean on = t.post.marked.contains(Social.me(this));
+            s.body.addView(line(p, on ? "Вы отмечены свидетелем" : "Я свидетель", Ico.EYE, on, v -> {
+                if (b == null && !on) { Toast.makeText(this, "Свидетель — тот, кто был в 250 м и в пределах 20 минут", Toast.LENGTH_LONG).show(); return; }
+                Social.witness(this, t.post, b == null ? "" : b);
+                s.close();
+                reload();
+                touched();
+            }));
+        }
+        if (t.at) s.body.addView(line(p, "Показать на карте чувств", Ico.PIN, false, v -> { s.close(); while (!stack.isEmpty()) root.removeView(stack.pop()); if (viewPager != null) { viewPager.stop(); viewPager = null; } mapAt = new double[]{t.lat, t.lon, 14.5}; mapFeel = null; mapMine = false; go(MAP); }));
         if (t.post != null) s.body.addView(line(p, "Доверие и проверки: " + t.post.trust, Ico.SHIELD, false, v -> { s.close(); openPost(t); }));
         if (!t.author.equals(Social.me(this))) s.body.addView(line(p, Store.follows(this, t.author) ? "Отписаться" : "Подписаться на автора", Ico.USER, false, v -> { Store.follow(this, t.author); s.close(); touched(); }));
         s.body.addView(line(p, "Поделиться", Ico.UP, false, v -> { s.close(); share(t); }));
@@ -1298,17 +1585,7 @@ public class MainActivity extends Activity {
     }
 
     private void feelFromAnalytics(Item t, LinearLayout col, Pal p) {
-        Sheet s = new Sheet(this, p, "Все чувства");
-        for (Feel f : Feel.values()) {
-            LinearLayout r = row();
-            r.setPadding(0, dp(7), 0, dp(7));
-            r.addView(new Feel.Face(this, f), lp(dp(34), dp(34), 0, 0, dp(12), 0));
-            r.addView(txt(f.name, t.mine == f ? p.accent : p.text, 15, t.mine == f ? 700 : 500), new LinearLayout.LayoutParams(0, -2, 1));
-            r.addView(txt(t.share(f) + "%", p.muted, 13.5f, 500));
-            r.setOnClickListener(v -> { Store.feel(this, t, f); s.close(); analyticsBody(col, t, p, false); });
-            s.body.addView(r);
-        }
-        s.open(root);
+        pick(p, "Все чувства", t, (f, w) -> { if (f == Feel.OTHER) Store.own(this, t, w); else Store.feel(this, t, f); analyticsBody(col, t, p, false); }).open(root);
     }
 
     private View legend(Pal p, String n, int color, int k) {
@@ -1384,7 +1661,7 @@ public class MainActivity extends Activity {
         for (Social.Post x : all) {
             if (!x.author.equals(me)) continue;
             Item t = Store.real(this, x);
-            if (x.published) { mine.add(t); sum += x.trust; if (!x.witnesses.isEmpty()) wit++; } else drafts.add(t);
+            if (x.published) { mine.add(t); sum += x.trust; if (x.nWit() > 0) wit++; } else drafts.add(t);
         }
         int[] my = new int[Feel.values().length];
         for (Item t : items) { if (t.saved) saved.add(t); if (t.mine != null) { my[t.mine.ordinal()]++; felt++; } }
@@ -1420,6 +1697,7 @@ public class MainActivity extends Activity {
         c.addView(section("Карта моих чувств", p));
         if (felt == 0) c.addView(txt("Отмечайте чувства под моментами, и здесь сложится ваш рисунок.", p.muted, 14, 400));
         else feelBars(c, my, p, false);
+        c.addView(chip("Показать на карте", p.chipOn, Color.WHITE, v -> { mapMine = true; mapFeel = null; mapAt = null; go(MAP); }), lp(-2, -2, 0, dp(12), 0, 0));
         if (!saved.isEmpty()) { c.addView(section("Сохранённое", p)); grid(c, saved, p); }
 
         c.addView(section("Оформление", p));

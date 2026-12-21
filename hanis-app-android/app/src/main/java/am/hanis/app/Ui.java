@@ -36,7 +36,13 @@ final class Ui {
     }
 
     static LinearLayout column(Context c) {
-        LinearLayout l = new LinearLayout(c);
+        LinearLayout l = new LinearLayout(c) {
+            // в центрируемой колонке дети берут свою ширину и встают по середине
+            @Override protected LayoutParams generateDefaultLayoutParams() {
+                boolean mid = (getGravity() & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL;
+                return new LayoutParams(mid ? LayoutParams.WRAP_CONTENT : LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            }
+        };
         l.setOrientation(LinearLayout.VERTICAL);
         return l;
     }

@@ -11,7 +11,7 @@ import java.util.Random;
  * Три независимых свидетельства:
  * 1) картинка: ближнее и дальнее смещаются по-разному (остаток после подгонки «плоскости» — гомографии);
  * 2) датчики: поворот по гироскопу совпадает со сдвигом картинки во времени;
- * 3) случайные команды: «сдвиньте влево/вправо/вверх/вниз» — выполнены и по датчикам, и по картинке.
+ * 3) случайные команды: «направьте камеру вправо», «сдвиньте телефон влево»… — выполнены и по датчикам, и по картинке.
  * Все методы вызываются из одного рабочего потока; итог читается после остановки.
  */
 final class Parallax {
@@ -20,11 +20,15 @@ final class Parallax {
     static final String[] DIR_NAMES = {"влево", "вправо", "вверх", "вниз"};
     static final String[] DIR_ARROWS = {"←", "→", "↑", "↓"};
     static final long LEAD_MS = 1200, WIN_MS = 2600, GAP_MS = 400;
-    static final int N_CH = 2;
+    static final int N_CH = 3;
 
     private final boolean front;
     private final long t0;
     final int[] seq = new int[N_CH];
+    /** true — повернуть камеру (гироскоп), false — сдвинуть телефон (объём сцены). */
+    final boolean[] turn = new boolean[N_CH];
+    private double rX, rY;                                       // накопленный поворот, рад
+    private final int[] seen = new int[N_CH], tracked = new int[N_CH];
 
     // кадры
     private final int[][] ring = new int[4][];
@@ -53,9 +57,13 @@ final class Parallax {
         this.t0 = t0Ms;
         Random r = new Random();
         seq[0] = r.nextInt(4);
-        do { seq[1] = r.nextInt(4); } while (seq[1] == seq[0]);
+        for (int i = 1; i < N_CH; i++) do { seq[i] = r.nextInt(4); } while (seq[i] == seq[i - 1]);
+        int shift = r.nextInt(N_CH);                             // один сдвиг на случайном месте, остальные — повороты
+        for (int i = 0; i < N_CH; i++) turn[i] = i != shift;
         Arrays.fill(chResult, -1);
     }
+
+    String order(int i) { return (turn[i] ? "направьте камеру " : "сдвиньте телефон ") + DIR_NAMES[seq[i]]; }
 
     static long totalMs() { return LEAD_MS + N_CH * WIN_MS + (N_CH - 1) * GAP_MS; }
 
@@ -73,7 +81,7 @@ final class Parallax {
     void gyro(long ns, float x, float y) {
         if (lastGyroNs != 0) {
             double dt = (ns - lastGyroNs) / 1e9;
-            if (dt > 0 && dt < 0.2) { gx += x * dt; gy += y * dt; rotTotal += Math.hypot(x, y) * dt; }
+            if (dt > 0 && dt < 0.2) { gx += x * dt; gy += y * dt; rX += x * dt; rY += y * dt; rotTotal += Math.hypot(x, y) * dt; }
         }
         lastGyroNs = ns;
     }
@@ -117,6 +125,8 @@ final class Parallax {
         if (nFrames >= 2) {
             int[] prev = ring[(nFrames - 2) % 4];
             double[] m = field(prev, g, 7);
+            int cj = activeIdx(rel);
+            if (cj >= 0) { seen[cj]++; if (m != null) tracked[cj]++; }
             if (m != null) {
                 double mdx = m[0], mdy = m[1];
                 steps.add(new double[]{rel, mdx, mdy, gx, gy});
@@ -148,13 +158,18 @@ final class Parallax {
     private void updateChallenges(long rel) {
         for (int i = 0; i < N_CH; i++) {
             long s = LEAD_MS + i * (WIN_MS + GAP_MS);
-            if (chStart[i] == null && rel >= s) chStart[i] = new double[]{px, py};
+            if (chStart[i] == null && rel >= s) chStart[i] = new double[]{px, py, rX, rY};
             if (chStart[i] != null && chResult[i] < 0 && rel >= s + WIN_MS) finishChallenge(i);
         }
     }
 
     private void finishChallenge(int i) {
         double dX = (px - chStart[i][0]) * 100, dY = (py - chStart[i][1]) * 100; // см, оси телефона: x вправо, y вверх
+        if (turn[i]) {   // градусы: камера вправо — это минус вокруг вертикали, вверх — плюс вокруг горизонтали
+            dX = -Math.toDegrees(rY - chStart[i][3]);
+            dY = Math.toDegrees(rX - chStart[i][2]);
+            if (front) { dX = Math.abs(dX) * (seq[i] == 0 ? -1 : 1); dY = Math.abs(dY) * (seq[i] == 3 ? -1 : 1); }
+        }
         double sx = visAcc[i][0], sy = visAcc[i][1];                             // px картинки: x вправо, y вниз
         double along, other, vAlong, vOther;
         switch (seq[i]) {
@@ -168,8 +183,10 @@ final class Parallax {
         chImuOther[i] = other;
         chVisPx[i] = vAlong;
         chVisOther[i] = vOther;
-        boolean imu = along >= 2.0 && along >= Math.abs(other) * 0.7;
+        boolean imu = along >= (turn[i] ? 8.0 : 2.0) && along >= Math.abs(other) * 0.7;
         boolean vis = vAlong >= 10 && vAlong >= Math.abs(vOther) * 0.7;
+        // при быстром повороте картинка смазывается: тогда хватает гироскопа
+        if (turn[i] && imu && tracked[i] < seen[i] * 0.6) vis = true;
         chResult[i] = imu && vis ? 2 : imu || vis ? 1 : 0;
     }
 
@@ -351,7 +368,7 @@ final class Parallax {
 
         StringBuilder ch = new StringBuilder();
         for (int i = 0; i < N_CH; i++)
-            ch.append(String.format(Locale.US, "%s«%s»: датчики %.1f см, картинка %.0f px → %s", i > 0 ? "; " : "", DIR_NAMES[seq[i]], chImuCm[i], chVisPx[i],
+            ch.append(String.format(Locale.US, "%s«%s»: датчики %.1f %s, картинка %.0f px → %s", i > 0 ? "; " : "", order(i), chImuCm[i], turn[i] ? "°" : "см", chVisPx[i],
                     chResult[i] == 2 ? "да" : chResult[i] == 1 ? "частично" : chResult[i] == 0 ? "нет" : "—"));
         r.lines.add(Analyzer.line(r.Q >= 0.99 ? "ok" : r.Q >= 0.5 ? "warn" : "bad", "Случайные команды", ch.toString()));
 
@@ -360,8 +377,8 @@ final class Parallax {
         j.append(String.format(Locale.US, "\"coupling\":%.3f,\"r_x\":%.3f,\"r_y\":%.3f,\"slope_px_per_rad\":%.1f,\"path_cm\":%.1f,\"rotation_deg\":%.1f,", r.coupling, r.rx, r.ry, r.slope, r.pathCm, r.rotDeg));
         j.append(String.format(Locale.US, "\"scores\":{\"parallax\":%.2f,\"coupling\":%.2f,\"challenges\":%.2f,\"motion\":%.2f},\"challenges\":[", r.P, r.C, r.Q, r.M));
         for (int i = 0; i < N_CH; i++)
-            j.append(String.format(Locale.US, "%s{\"dir\":\"%s\",\"imu_cm\":%.2f,\"imu_other_cm\":%.2f,\"visual_px\":%.1f,\"visual_other_px\":%.1f,\"result\":%d}",
-                    i > 0 ? "," : "", DIR_NAMES[seq[i]], chImuCm[i], chImuOther[i], chVisPx[i], chVisOther[i], chResult[i]));
+            j.append(String.format(Locale.US, "%s{\"dir\":\"%s\",\"kind\":\"%s\",\"imu\":%.2f,\"imu_other\":%.2f,\"visual_px\":%.1f,\"visual_other_px\":%.1f,\"result\":%d}",
+                    i > 0 ? "," : "", DIR_NAMES[seq[i]], turn[i] ? "turn_deg" : "shift_cm", chImuCm[i], chImuOther[i], chVisPx[i], chVisOther[i], chResult[i]));
         j.append("]}");
         r.json = j.toString();
         return r;

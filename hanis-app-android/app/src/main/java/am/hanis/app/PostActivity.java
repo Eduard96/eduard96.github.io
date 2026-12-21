@@ -41,9 +41,213 @@ public class PostActivity extends Activity {
         super.onCreate(b);
         getWindow().setStatusBarColor(Ui.BG);
         dir = new File(getIntent().getStringExtra("dir"));
-        if (new File(dir, "post.json").exists()) build();
+        boolean ready = new File(dir, "post.json").exists();
+        if (ready && Social.load(this, dir).published) build();
+        else if (getIntent().getBooleanExtra("fresh", false) || ready) compose();
         else waiting();
     }
+
+    // ---------- сразу после съёмки: сначала чувство ----------
+    private Feel picked;
+    private String word = "";
+    private boolean wantPublish;
+    private TextView pill, publish, near;
+    private Media.Clip clip;
+
+    private int dp(float v) { return Ui.dp(this, v); }
+
+    private void compose() {
+        getWindow().setStatusBarColor(Color.BLACK);
+        getWindow().setNavigationBarColor(0xFF14151F);
+        FrameLayout f = new FrameLayout(this);
+        f.setBackgroundColor(Color.BLACK);
+        clip = new Media.Clip(this, dir, 1);
+        clip.play();
+        f.addView(clip, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(8), dp(10), dp(14), 0);
+        Ico x = new Ico(this, Ico.CLOSE, Color.WHITE).shade();
+        x.setPadding(dp(9), dp(9), dp(9), dp(9));
+        x.setOnClickListener(v -> finish());
+        top.addView(x, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        pill = Ui.text(this, "Проверяю и подписываю…", Color.WHITE, 12.5f);
+        pill.setTypeface(Fonts.w(this, 600));
+        pill.setBackground(Ui.round(this, 0xB314151F, 0, 16));
+        pill.setPadding(dp(13), dp(7), dp(13), dp(7));
+        top.addView(pill);
+        f.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        LinearLayout box = Ui.column(this);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(0xF514151F);
+        float r = dp(24);
+        g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        box.setBackground(g);
+        box.setClickable(true);
+        box.setPadding(dp(14), dp(18), dp(14), dp(16));
+        TextView q = Ui.text(this, "Что вы сейчас чувствуете?", Ui.TEXT, 20);
+        q.setTypeface(Fonts.w(this, 700));
+        q.setPadding(dp(4), 0, 0, dp(4));
+        box.addView(q);
+        final Feel[] fs = {Feel.JOY, Feel.CALM, Feel.INSPIRE, Feel.LOVE, Feel.SAD, Feel.ANX, Feel.WOW, Feel.INTEREST};
+        final ArrayList<View> cells = new ArrayList<>();
+        final MainActivity.OwnBox[] own = new MainActivity.OwnBox[1];
+        Runnable paint = () -> {
+            for (int i = 0; i < cells.size(); i++) {
+                Feel.Face face = (Feel.Face) ((LinearLayout) cells.get(i)).getChildAt(0);
+                face.ring = picked == fs[i];
+                face.invalidate();
+                cells.get(i).animate().alpha(picked == null || picked == fs[i] ? 1 : .4f).setDuration(140);
+            }
+            button();
+        };
+        LinearLayout row = null;
+        for (int i = 0; i < fs.length; i++) {
+            if (i % 4 == 0) { row = new LinearLayout(this); box.addView(row); }
+            final Feel k = fs[i];
+            LinearLayout c = Ui.column(this);
+            c.setGravity(Gravity.CENTER_HORIZONTAL);
+            c.setPadding(0, dp(10), 0, dp(4));
+            c.addView(new Feel.Face(this, k), new LinearLayout.LayoutParams(dp(48), dp(48)));
+            TextView n = Ui.text(this, k.name, Ui.TEXT, 11.5f);
+            n.setTypeface(Fonts.w(this, 500));
+            n.setSingleLine(true);
+            n.setPadding(0, dp(5), 0, 0);
+            c.addView(n);
+            c.setOnClickListener(v -> {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                picked = picked == k ? null : k;
+                word = "";
+                paint.run();
+            });
+            cells.add(c);
+            row.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        own[0] = new MainActivity.OwnBox(this, Pal.DARK, "", w -> {
+            own[0].e.setText(w);
+            own[0].e.clearFocus();
+            hideKeys(own[0]);
+            picked = Feel.OTHER;
+            word = w;
+            paint.run();
+        });
+        own[0].e.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                String w = MainActivity.OwnBox.clean(e.toString());
+                if (w.isEmpty()) { if (picked == Feel.OTHER) { picked = null; word = ""; paint.run(); } }
+                else { picked = Feel.OTHER; word = w; paint.run(); }
+            }
+        });
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-1, -2);
+        ol.setMargins(0, dp(10), 0, 0);
+        box.addView(own[0], ol);
+
+        EditText cap = new EditText(this);
+        cap.setHint("пара слов о моменте, если хочется");
+        cap.setTypeface(Fonts.w(this, 400));
+        cap.setTextSize(14.5f);
+        cap.setHintTextColor(Ui.MUTED);
+        cap.setTextColor(Ui.TEXT);
+        cap.setMaxLines(2);
+        cap.setBackground(Ui.round(this, 0xFF22232F, 0, 16));
+        cap.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+        cl.setMargins(0, dp(9), 0, 0);
+        box.addView(cap, cl);
+
+        near = Ui.text(this, "", Color.WHITE, 13.5f);
+        near.setTypeface(Fonts.w(this, 600));
+        near.setBackground(Ui.round(this, 0xFF2A2750, 0, 16));
+        near.setPadding(dp(16), dp(12), dp(16), dp(12));
+        near.setVisibility(View.GONE);
+        box.addView(near, new LinearLayout.LayoutParams(cl));
+
+        publish = Ui.text(this, "", Color.WHITE, 15.5f);
+        publish.setTypeface(Fonts.w(this, 600));
+        publish.setGravity(Gravity.CENTER);
+        publish.setPadding(0, dp(14), 0, dp(14));
+        publish.setOnClickListener(v -> {
+            if (picked == null) return;
+            wantPublish = true;
+            post0 = cap.getText().toString().trim();
+            button();
+            tryPublish();
+        });
+        box.addView(publish, new LinearLayout.LayoutParams(cl));
+        TextView again = Ui.text(this, "Переснять", Ui.MUTED, 13.5f);
+        again.setGravity(Gravity.CENTER);
+        again.setPadding(0, dp(12), 0, 0);
+        again.setOnClickListener(v -> {
+            if (post == null) return;
+            deleteAll(dir);
+            startActivity(new Intent(this, CaptureActivity.class));
+            finish();
+        });
+        box.addView(again);
+        f.addView(box, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        setContentView(f);
+        paint.run();
+        check();
+    }
+
+    private String post0 = "";
+
+    private void hideKeys(View v) {
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0);
+    }
+
+    private void button() {
+        boolean on = picked != null;
+        publish.setText(wantPublish ? "Публикую, как только подпишу…" : on ? "Опубликовать" : "Выберите чувство");
+        publish.setTextColor(on ? Color.WHITE : Ui.MUTED);
+        publish.setBackground(Ui.round(this, on ? 0xFF5B48F5 : 0xFF22232F, 0, 16));
+    }
+
+    /** Ждёт, пока фон закончит проверки, подпись и C2PA. */
+    private void check() {
+        if (isFinishing() || isDestroyed()) return;
+        if (!new File(dir, "post.json").exists()) { pill.postDelayed(this::check, 500); return; }
+        for (Social.Post p : Social.all(this)) if (p.dir.equals(dir)) post = p;
+        if (post == null) post = Social.load(this, dir);
+        pill.setText("Доверие " + post.trust + (c2pa() ? "  ·  C2PA ✓" : "") + "  ›");
+        pill.setOnClickListener(v -> { if (clip != null) clip.pause(); build(); });
+        if (!post.witnesses.isEmpty()) {
+            StringBuilder who = new StringBuilder();
+            for (Social.Post w : post.witnesses) if (who.indexOf(w.author) < 0) who.append(who.length() > 0 ? ", " : "").append(w.author);
+            near.setText("Рядом снимали: " + who + "\nНажмите, чтобы отметиться свидетелем");
+            near.setVisibility(View.VISIBLE);
+            near.setOnClickListener(v -> {
+                for (Social.Post w : post.witnesses) if (!w.marked.contains(Social.me(this))) Social.witness(this, w, "своя съёмка рядом");
+                near.setText("✓ Вы свидетель: " + who);
+                near.setOnClickListener(null);
+            });
+        }
+        tryPublish();
+    }
+
+    private boolean c2pa() { return new File(dir, "video.c2pa.mp4").exists(); }
+
+    private void tryPublish() {
+        if (!wantPublish || post == null) return;
+        Item it = Store.real(this, post);
+        if (picked == Feel.OTHER) Store.own(this, it, word);
+        else if (it.mine != picked) Store.feel(this, it, picked);
+        post.caption = post0;
+        post.published = true;
+        Social.save(post);
+        MainActivity.fresh = true;
+        Toast.makeText(this, post.hasLoc ? "Опубликовано. Чувство уже на карте" : "Опубликовано", Toast.LENGTH_SHORT).show();
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+    }
+
+    @Override protected void onPause() { super.onPause(); if (clip != null) clip.pause(); }
+    @Override protected void onResume() { super.onResume(); if (clip != null && post == null) clip.play(); }
 
     /** Пока в фоне идут проверки и подпись: видео уже играет. */
     private void waiting() {
@@ -257,9 +461,13 @@ public class PostActivity extends Activity {
         l.setTypeface(Fonts.b());
         col.addView(l);
         String note = post.planar ? "Сцена повела себя как плоскость — похоже на экран или фото."
-                : post.witnesses.isEmpty() ? "Код проверки " + post.code + ". Свидетели рядом поднимут доверие."
-                : "Код проверки " + post.code + ". Рядом снимали ещё " + post.witnesses.size() + ".";
+                : post.nWit() == 0 ? "Код проверки " + post.code + ". Свидетели рядом поднимут доверие."
+                : "Код проверки " + post.code + ". Свидетелей: " + post.nWit() + ".";
         col.addView(Ui.text(this, note, Ui.MUTED, 13));
+        TextView cp = Ui.text(this, c2pa() ? "C2PA встроен в видео ✓" : "C2PA в этом видео отсутствует", c2pa() ? 0xFF43D09A : Ui.WARN, 13);
+        cp.setTypeface(Fonts.w(this, 600));
+        cp.setPadding(0, Ui.dp(this, 4), 0, 0);
+        col.addView(cp);
         head.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
         card.addView(head);
 
@@ -313,8 +521,27 @@ public class PostActivity extends Activity {
     }
 
     private void witnesses() {
+        String me = Social.me(this), basis = Social.basis(this, post);
+        boolean on = post.marked.contains(me);
+        if (post.nWit() == 0 && basis == null) return;
+        root.addView(section("Свидетели · " + post.nWit()));
+        if (basis != null || on) {
+            TextView b = Ui.text(this, on ? "✓ Вы свидетель этого момента" : "Я свидетель\n" + basis, Color.WHITE, 14.5f);
+            b.setTypeface(Fonts.w(this, 600));
+            b.setGravity(Gravity.CENTER);
+            b.setBackground(Ui.round(this, on ? 0xFF2A2750 : 0xFF5B48F5, 0, 16));
+            b.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
+            b.setOnClickListener(v -> { Social.witness(this, post, basis == null ? "" : basis); build(); });
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+            bl.bottomMargin = Ui.dp(this, 12);
+            root.addView(b, bl);
+        }
+        if (!post.marked.isEmpty()) {
+            TextView w0 = Ui.text(this, "Отметились: " + String.join(", ", post.marked), Ui.TEXT, 14);
+            w0.setPadding(0, 0, 0, Ui.dp(this, 10));
+            root.addView(w0);
+        }
         if (post.witnesses.isEmpty()) return;
-        root.addView(section("Свидетели этого места"));
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         LinearLayout row = new LinearLayout(this);

@@ -73,7 +73,7 @@ final class FeelPanel extends LinearLayout {
 
     static String line(Item t) {
         int same = t.feels[t.mine.ordinal()] - 1;
-        return "У вас " + t.mine.name.toLowerCase() + (same > 0 ? " · так же у " + Math.max(1, t.share(t.mine)) + "%" : " · вы первый");
+        return "У вас " + (t.mine == Feel.OTHER && !t.myWord.isEmpty() ? "«" + t.myWord.toLowerCase() + "»" : t.mine.name.toLowerCase()) + (same > 0 ? " · так же у " + Math.max(1, t.share(t.mine)) + "%" : " · вы первый");
     }
 
     private View cell(Feel f, boolean pop) {

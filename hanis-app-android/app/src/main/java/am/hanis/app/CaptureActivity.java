@@ -165,9 +165,19 @@ public class CaptureActivity extends Activity {
         status.setPadding(Ui.dp(this, 14), Ui.dp(this, 7), Ui.dp(this, 14), Ui.dp(this, 7));
         status.setVisibility(View.GONE);
         FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
-        sl.topMargin = Ui.dp(this, 76);
+        sl.topMargin = Ui.dp(this, 112);
         sl.leftMargin = sl.rightMargin = Ui.dp(this, 24);
         root.addView(status, sl);
+
+        readyLine = Ui.text(this, "", Color.WHITE, 12);
+        readyLine.setTypeface(Fonts.w(this, 500));
+        readyLine.setGravity(Gravity.CENTER);
+        readyLine.setBackground(Ui.round(this, Color.argb(120, 0, 0, 0), 0, 15));
+        readyLine.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        readyLine.setOnClickListener(v -> { if (!placeOn()) askPlace(); });
+        FrameLayout.LayoutParams yl = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        yl.topMargin = Ui.dp(this, 72);
+        root.addView(readyLine, yl);
 
         // низ: объективы, затвор, переворот
         LinearLayout bottom = Ui.column(this);
@@ -395,6 +405,8 @@ public class CaptureActivity extends Activity {
         sensors = new Probes.SensorLog(this);
         places = new Probes.Places(this);
         places.start();
+        ready();
+        if (!placeOn()) askPlace();
         if (tv.isAvailable()) { fitPreview(); openCamera(); }
         else tv.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int hh) { fitPreview(); openCamera(); }
@@ -417,6 +429,7 @@ public class CaptureActivity extends Activity {
         if (places != null) places.stop();
         if (state != State.SAVING) closeCamera();
         if (thread != null) thread.quitSafely();
+        if (readyLine != null) readyLine.removeCallbacks(readyTick);
     }
 
     // ---------- камера ----------
@@ -585,8 +598,53 @@ public class CaptureActivity extends Activity {
     }
 
     // ---------- кнопка ----------
+    // ---------- готовность: датчики и место включены до записи ----------
+    private boolean asking;
+
+    private boolean placeOn() {
+        android.location.LocationManager lm = (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+        return lm.isLocationEnabled() && (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED);
+    }
+
+    private void askPlace() {
+        if (asking) return;
+        asking = true;
+        android.location.LocationManager lm = (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+        boolean off = !lm.isLocationEnabled();
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Включите место")
+                .setMessage("HANIS записывает, где и когда снят момент. По месту находятся свидетели и строится карта чувств.")
+                .setPositiveButton("Включить", (d, w) -> {
+                    if (off) startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                    else if (shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) requestPermissions(MainActivity.wanted(), 5);
+                    else startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                })
+                .setNegativeButton("Позже", null)
+                .setOnDismissListener(d -> asking = false)
+                .show();
+    }
+
+    /** Строка готовности над кадром: что уже слушается. Гаснет, когда пошла запись. */
+    private void ready() {
+        if (isDestroyed() || readyLine == null) return;
+        readyLine.setVisibility(state == State.IDLE ? View.VISIBLE : View.INVISIBLE);
+        android.hardware.SensorManager m = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+        boolean gyro = m.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) != null, mag = m.getDefaultSensor(android.hardware.Sensor.TYPE_MAGNETIC_FIELD) != null;
+        Location l = places == null ? null : places.best();
+        String at = !placeOn() ? "место выключено" : l == null ? "ищу место…" : String.format(Locale.US, "место ±%.0f м", l.getAccuracy());
+        readyLine.setText((gyro ? "гироскоп ✓   " : "") + (mag ? "компас ✓   " : "") + at + (placeOn() && l != null ? " ✓" : ""));
+        readyLine.setTextColor(placeOn() ? Color.WHITE : Ui.WARN);
+        readyLine.removeCallbacks(readyTick);
+        readyLine.postDelayed(readyTick, 1000);
+    }
+
+    private TextView readyLine;
+    private final Runnable readyTick = this::ready;
+
     private void onRecTap() {
         if (state == State.IDLE && ses != null) {
+            if (!placeOn()) { askPlace(); return; }
             state = State.CHECKS;
             dir = Util.newCapture(this, "video");
             if (deep) setRecLook(true);
@@ -925,7 +983,7 @@ public class CaptureActivity extends Activity {
         if (i >= 0) {
             chView.dir = par.seq[i];
             chView.progress = prog[0];
-            chView.text = "чуть сдвиньте телефон " + Parallax.DIR_NAMES[par.seq[i]];
+            chView.text = par.order(i);
             chView.result = -1;
             shownCh = i;
         } else {
@@ -1033,7 +1091,8 @@ public class CaptureActivity extends Activity {
                 Util.writeText(new File(d, "checks/summary.txt"), String.join("\n", extra));
             }
             String proof = Prover.sign(d, cap);
-            Uri g = Util.saveToGallery(app, new File(d, "video.mp4"), "HANIS_" + d.getName() + ".mp4");
+            File withC2pa = new File(d, "video.c2pa.mp4");
+            Uri g = Util.saveToGallery(app, withC2pa.exists() ? withC2pa : new File(d, "video.mp4"), "HANIS_" + d.getName() + ".mp4");
             if (g != null) Util.writeText(new File(d, "gallery_uri.txt"), g.toString());
             Social.Post post = Social.load(app, d);
             post.created = System.currentTimeMillis();
