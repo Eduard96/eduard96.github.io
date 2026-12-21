@@ -1,0 +1,277 @@
++ P=am.hanis.feel
++ O=/home/runner/work/eduard96.github.io/eduard96.github.io/shots
++ mkdir -p /home/runner/work/eduard96.github.io/eduard96.github.io/shots
++ A=/home/runner/work/eduard96.github.io/eduard96.github.io/hanis-app-android/app/build/outputs/apk/debug/app-debug.apk
++ adb root
++ sleep 3
++ adb wait-for-device
++ adb shell wm size
+Physical size: 1080x2400
++ adb shell wm density
+Physical density: 420
++ adb shell settings put system screen_off_timeout 1800000
++ adb install -r -g /home/runner/work/eduard96.github.io/eduard96.github.io/hanis-app-android/app/build/outputs/apk/debug/app-debug.apk
+Performing Streamed Install
+Success
++ cat
++ adb logcat -c
++ adb emu geo fix 44.5155 40.1915
+OK
++ g 09b_map screen:6 10
++ adb shell am force-stop am.hanis.feel
++ adb shell am start -W -n am.hanis.feel/am.hanis.app.MainActivity -e go screen:6
+Starting: Intent { cmp=am.hanis.feel/am.hanis.app.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: am.hanis.feel/am.hanis.app.MainActivity
+TotalTime: 3170
+WaitTime: 3291
+Complete
++ sleep 10
++ s 09b_map
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/09b_map.jpg\',quality=88)'
++ t 'Что я чувствую здесь'
++ python3 /tmp/tap.py 'Что я чувствую здесь'
+TAP Что я чувствую здесь 461 2045
++ sleep 3
++ s 09c_here
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/09c_here.jpg\',quality=88)'
++ t Грусть
++ python3 /tmp/tap.py Грусть
+TAP Грусть 909 1806
++ sleep 5
++ s 09d_sensed
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/09d_sensed.jpg\',quality=88)'
++ adb shell input tap 540 1150
++ sleep 2
++ s 09e_place
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/09e_place.jpg\',quality=88)'
++ adb shell cat /sdcard/Android/data/am.hanis.feel/files/senses.json
+[{"lat":40.191498333333335,"lon":44.5155,"acc":5,"ts":1797894786340,"who":"Я","feel":3,"word":""}]+ adb shell settings put secure location_mode 0
++ adb shell am force-stop am.hanis.feel
++ adb shell am start -W -n am.hanis.feel/am.hanis.app.MainActivity
+Starting: Intent { cmp=am.hanis.feel/am.hanis.app.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: am.hanis.feel/am.hanis.app.MainActivity
+TotalTime: 1675
+WaitTime: 1835
+Complete
++ sleep 4
++ t 'Снять момент'
++ python3 /tmp/tap.py 'Снять момент'
+TAP Снять момент 539 2255
++ sleep 6
++ s 19_noplace
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/19_noplace.jpg\',quality=88)'
++ adb shell settings put secure location_mode 3
++ sleep 1
++ adb shell am force-stop am.hanis.feel
++ adb shell am start -W -n am.hanis.feel/am.hanis.app.MainActivity
+Starting: Intent { cmp=am.hanis.feel/am.hanis.app.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: am.hanis.feel/am.hanis.app.MainActivity
+TotalTime: 1418
+WaitTime: 1590
+Complete
++ sleep 4
++ t 'Снять момент'
++ python3 /tmp/tap.py 'Снять момент'
+TAP Снять момент 539 2255
++ sleep 5
++ adb emu geo fix 44.5156 40.1916
+OK
++ sleep 3
++ s 20_camera
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/20_camera.jpg\',quality=88)'
++ t Запись
++ python3 /tmp/tap.py Запись
+TAP Запись 539 2155
++ sleep 3
++ s 21_rec1
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/21_rec1.jpg\',quality=88)'
++ adb emu sensor set gyroscope 0:-0.6:0
+OK
++ sleep 1
++ adb emu sensor set gyroscope 0:0:0
+OK
++ sleep 2
++ s 21_rec2
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/21_rec2.jpg\',quality=88)'
++ sleep 5
++ t Запись
++ python3 /tmp/tap.py Запись
+TAP Запись 539 2155
++ sleep 3
++ s 22_after
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/22_after.jpg\',quality=88)'
++ sleep 12
++ s 23_ready
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/23_ready.jpg\',quality=88)'
++ C=/sdcard/Android/data/am.hanis.feel/files/captures
+++ tr -d '\r'
+++ head -1
+++ adb shell ls -t /sdcard/Android/data/am.hanis.feel/files/captures
++ D=video-20261221-231419
++ '[' -n video-20261221-231419 ']'
++ adb shell ls -la /sdcard/Android/data/am.hanis.feel/files/captures/video-20261221-231419
+total 13660
+drwxrws--- 3 u0_a192 ext_data_rw    4096 2026-12-21 23:14 .
+drwxrws--- 3 u0_a192 ext_data_rw    4096 2026-12-21 23:14 ..
+-rw-rw---- 1 u0_a192 ext_data_rw    2452 2026-12-21 23:14 attestation.pem
+-rw-rw---- 1 u0_a192 ext_data_rw    1552 2026-12-21 23:14 c2pa_chain.pem
+-rw-rw---- 1 u0_a192 ext_data_rw     225 2026-12-21 23:14 capture.json
+drwxrws--- 2 u0_a192 ext_data_rw    4096 2026-12-21 23:14 checks
+-rw-rw---- 1 u0_a192 ext_data_rw    8682 2026-12-21 23:14 frames_meta.csv
+-rw-rw---- 1 u0_a192 ext_data_rw      55 2026-12-21 23:14 gallery_uri.txt
+-rw-rw---- 1 u0_a192 ext_data_rw    9721 2026-12-21 23:14 location.json
+-rw-rw---- 1 u0_a192 ext_data_rw    1605 2026-12-21 23:14 manifest.json
+-rw-rw---- 1 u0_a192 ext_data_rw      96 2026-12-21 23:14 manifest.sig
+-rw-rw---- 1 u0_a192 ext_data_rw    7445 2026-12-21 23:14 motion.csv
+-rw-rw---- 1 u0_a192 ext_data_rw     649 2026-12-21 23:14 parallax.json
+-rw-rw---- 1 u0_a192 ext_data_rw      94 2026-12-21 23:14 post.json
+-rw-rw---- 1 u0_a192 ext_data_rw     361 2026-12-21 23:14 proof.txt
+-rw-rw---- 1 u0_a192 ext_data_rw  317346 2026-12-21 23:14 sensors.csv
+-rw-rw---- 1 u0_a192 ext_data_rw   29194 2026-12-21 23:14 thumb.jpg
+-rw-rw---- 1 u0_a192 ext_data_rw 6740076 2026-12-21 23:14 video.c2pa.mp4
+-rw-rw---- 1 u0_a192 ext_data_rw 6727046 2026-12-21 23:14 video.mp4
++ adb shell cat /sdcard/Android/data/am.hanis.feel/files/captures/video-20261221-231419/proof.txt
+Подписано ключом из программного хранилища (без чипа). Аттестация: 3 сертификатов, в неё записан хеш манифеста 2861778d0be6e977…
+C2PA встроен: video.c2pa.mp4, 6582 КБ (сертификат от «центра устройства» HANIS, ключ в чипе)+ adb shell cat /sdcard/Android/data/am.hanis.feel/files/captures/video-20261221-231419/parallax.json
+{"duration_ms":28971,"frames":101,"parallax_px":0.000,"pairs":0,"planar_share":0.00,"planar":false,"coupling":0.187,"r_x":-0.187,"r_y":0.000,"slope_px_per_rad":0.0,"path_cm":15.3,"rotation_deg":35.1,"scores":{"parallax":0.00,"coupling":0.00,"challenges":0.00,"motion":1.00},"challenges":[{"dir":"вправо","kind":"turn_deg","imu":-0.00,"imu_other":0.00,"visual_px":-0.0,"visual_other_px":-0.0,"result":0},{"dir":"вверх","kind":"turn_deg","imu":0.00,"imu_other":35.07,"visual_px":-0.0,"visual_other_px":0.0,"result":0},{"dir":"вправо","kind":"shift_cm","imu":-0.67,"imu_other":0.60,"visual_px":-0.0,"visual_other_px":-0.0,"result":0}]}+ adb shell cat /sdcard/Android/data/am.hanis.feel/files/captures/video-20261221-231419/capture.json
+{"camera_id":"10","zoom":1.0,"facing":"back","video":"1280x960","duration_ms":29123,"checks":false,"lux":0.0,"azimuth_deg":359.7,"location":{"lat":40.191600,"lon":44.515598,"acc":5.0},"sun":{"elevation":-57.1,"azimuth":69.6}}+ t 'своё чувство'
++ python3 /tmp/tap.py 'своё чувство'
+TAP своё чувство 529 1846
++ sleep 2
++ adb shell input text Silence
++ sleep 2
++ s 24_keys
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/24_keys.jpg\',quality=88)'
++ adb shell input keyevent 66
++ sleep 2
++ s 24_picked
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/24_picked.jpg\',quality=88)'
++ t Опубликовать
++ python3 /tmp/tap.py Опубликовать
+TAP Опубликовать 540 2144
++ sleep 6
++ s 25_published
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/25_published.jpg\',quality=88)'
++ adb shell cat /sdcard/Android/data/am.hanis.feel/files/captures/video-20261221-231419/post.json
+{"author":"Я","created":1797894895022,"published":true,"caption":"","liked":false,"likes":0,"saved":false,"feels":{"Я":8},"words":{"Я":"Silence"},"comments":[]}+ adb pull /sdcard/Android/data/am.hanis.feel/files/captures/video-20261221-231419/video.c2pa.mp4 /tmp/v.mp4
+/sdcard/Android/data/am.hanis.feel/files/captures/video-20261221-231419/video.c2pa.mp4: 1 file pulled, 0 skipped. 143.2 MB/s (6740076 bytes in 0.045s)
++ strings -a /tmp/v.mp4
++ grep -i -m5 'c2pa\|hanis'
+jumdc2pa
+c2pa
+urn:c2pa:0ac454ca-1039-434a-8690-c4197e82eab9
+c2pa.assertions
+c2pa.actions.v2
++ adb shell 'cp -r /sdcard/Android/data/am.hanis.feel/files/captures/video-20261221-231419 /sdcard/Android/data/am.hanis.feel/files/captures/w2; sed -i '\''s/"author":"[^"]*"/"author":"Ани"/'\'' /sdcard/Android/data/am.hanis.feel/files/captures/w2/post.json'
++ g 26_realcard home:1
++ adb shell am force-stop am.hanis.feel
++ adb shell am start -W -n am.hanis.feel/am.hanis.app.MainActivity -e go home:1
+Starting: Intent { cmp=am.hanis.feel/am.hanis.app.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: am.hanis.feel/am.hanis.app.MainActivity
+TotalTime: 1178
+WaitTime: 1183
+Complete
++ sleep 4
++ s 26_realcard
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/26_realcard.jpg\',quality=88)'
++ g 27_bell screen:2
++ adb shell am force-stop am.hanis.feel
++ adb shell am start -W -n am.hanis.feel/am.hanis.app.MainActivity -e go screen:2
+Starting: Intent { cmp=am.hanis.feel/am.hanis.app.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: am.hanis.feel/am.hanis.app.MainActivity
+TotalTime: 1520
+WaitTime: 1582
+Complete
++ sleep 4
++ s 27_bell
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/27_bell.jpg\',quality=88)'
++ t 'Вы тоже это видели'
++ python3 /tmp/tap.py 'Вы тоже это видели'
+MISS Вы тоже это видели
++ sleep 4
++ adb shell input swipe 500 1900 500 600 400
++ sleep 2
++ s 27b_post
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/27b_post.jpg\',quality=88)'
++ t 'Я свидетель'
++ python3 /tmp/tap.py 'Я свидетель'
+MISS Я свидетель
++ sleep 3
++ s 27c_marked
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/27c_marked.jpg\',quality=88)'
++ g 28_map screen:6 8
++ adb shell am force-stop am.hanis.feel
++ adb shell am start -W -n am.hanis.feel/am.hanis.app.MainActivity -e go screen:6
+Starting: Intent { cmp=am.hanis.feel/am.hanis.app.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: am.hanis.feel/am.hanis.app.MainActivity
+TotalTime: 1189
+WaitTime: 1247
+Complete
++ sleep 8
++ s 28_map
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/28_map.jpg\',quality=88)'
++ g 29_profile screen:3
++ adb shell am force-stop am.hanis.feel
++ adb shell am start -W -n am.hanis.feel/am.hanis.app.MainActivity -e go screen:3
+Starting: Intent { cmp=am.hanis.feel/am.hanis.app.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: am.hanis.feel/am.hanis.app.MainActivity
+TotalTime: 1259
+WaitTime: 1263
+Complete
++ sleep 4
++ s 29_profile
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/29_profile.jpg\',quality=88)'
++ g 30_ana analytics:none
++ adb shell am force-stop am.hanis.feel
++ adb shell am start -W -n am.hanis.feel/am.hanis.app.MainActivity -e go analytics:none
+Starting: Intent { cmp=am.hanis.feel/am.hanis.app.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: am.hanis.feel/am.hanis.app.MainActivity
+TotalTime: 1166
+WaitTime: 1168
+Complete
++ sleep 4
++ s 30_ana
++ adb exec-out screencap -p
++ python3 -c $'\nfrom PIL import Image;i=Image.open(\'/tmp/s.png\').convert(\'RGB\');i.thumbnail((610,1400));i.save(\'/home/runner/work/eduard96.github.io/eduard96.github.io/shots/30_ana.jpg\',quality=88)'
++ adb logcat -d -s AndroidRuntime:E
++ adb logcat -d
++ grep -i 'FATAL\|ANR in'
++ head -20
++ adb shell cat /sdcard/Android/data/am.hanis.feel/files/crash.txt
+cat: /sdcard/Android/data/am.hanis.feel/files/crash.txt: No such file or directory
++ exit 0
