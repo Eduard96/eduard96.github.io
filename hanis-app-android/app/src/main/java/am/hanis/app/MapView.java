@@ -221,11 +221,20 @@ final class MapView extends View {
                 float sh = g.f[f.ordinal()] / (float) sum, a = i * 2.2f + g.pts.get(0).f[0] % 6 + t * .12f;
                 float ox = i == 0 ? 0 : (float) Math.cos(a) * R * .42f, oy = i == 0 ? 0 : (float) Math.sin(a) * R * .42f;
                 float rr = R * (.55f + .6f * (float) Math.sqrt(sh)) * (1 + .025f * (float) Math.sin(t * 1.3f + i));
-                int col = f.color & 0xFFFFFF, al = Math.round((95 + 110 * sh) * in);
-                p.setShader(new RadialGradient(g.x + ox, g.y + oy, rr, new int[]{al << 24 | col, (al * 5 / 9) << 24 | col, col}, new float[]{0, .45f, 1}, Shader.TileMode.CLAMP));
+                int col = f.color & 0xFFFFFF, al = Math.round((150 + 90 * sh) * in);
+                p.setShader(new RadialGradient(g.x + ox, g.y + oy, rr, new int[]{al << 24 | col, (al * 6 / 10) << 24 | col, col}, new float[]{0, .45f, 1}, Shader.TileMode.CLAMP));
                 c.drawCircle(g.x + ox, g.y + oy, rr, p);
             }
             p.setShader(null);
+        }
+        if (me != null) {
+            float x = (float) (wx(me[1]) * W - x0), y = (float) (wy(me[0]) * W - y0), k = (t % 2) / 2;
+            p.setColor(((int) (90 * (1 - k)) << 24) | 0x5DB4FF);
+            c.drawCircle(x, y, (8 + 20 * k) * d, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawCircle(x, y, 8 * d, p);
+            p.setColor(0xFF3D8BFF);
+            c.drawCircle(x, y, 5.6f * d, p);
         }
         for (Group g : gs) {
             List<Feel> l = g.top();
@@ -250,15 +259,6 @@ final class MapView extends View {
                 p.setTextSize(11 * d);
                 c.drawText(String.valueOf(g.pts.size()), g.x + s * .42f, g.y - s * .40f + 4 * d, p);
             }
-        }
-        if (me != null) {
-            float x = (float) (wx(me[1]) * W - x0), y = (float) (wy(me[0]) * W - y0), k = (t % 2) / 2;
-            p.setColor(((int) (90 * (1 - k)) << 24) | 0x5DB4FF);
-            c.drawCircle(x, y, (8 + 20 * k) * d, p);
-            p.setColor(0xFFFFFFFF);
-            c.drawCircle(x, y, 8 * d, p);
-            p.setColor(0xFF3D8BFF);
-            c.drawCircle(x, y, 5.6f * d, p);
         }
         p.setTypeface(Fonts.w(getContext(), 500));
         p.setTextAlign(Paint.Align.LEFT);

@@ -202,6 +202,7 @@ public class CaptureActivity extends Activity {
         recInner = new View(this);
         recBtn.addView(recInner, new FrameLayout.LayoutParams(Ui.dp(this, 62), Ui.dp(this, 62), Gravity.CENTER));
         setRecLook(false);
+        recBtn.setContentDescription("Запись");
         recBtn.setOnClickListener(v -> onRecTap());
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(Ui.dp(this, 78), Ui.dp(this, 78));
         rl.leftMargin = rl.rightMargin = Ui.dp(this, 44);
