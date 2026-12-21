@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+android {
+    namespace 'am.hanis.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId "am.hanis.feel"
+        minSdk 29
+        targetSdk 34
+        versionCode 4
+        versionName "4.0"
+        ndk { abiFilters "arm64-v8a" }
+    }
+    // общий тестовый ключ: новая сборка ставится поверх старой без удаления
+    signingConfigs {
+        debug { storeFile file('test.keystore'); storePassword 'android'; keyAlias 'test'; keyPassword 'android' }
+    }
+    androidResources { noCompress += ['webp', 'ttf'] }
+    kotlinOptions { jvmTarget = '17' }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += ['META-INF/versions/9/OSGI-INF/MANIFEST.MF', 'META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/*.kotlin_module'] }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'com.google.ar:core:1.44.0'
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    if (!project.hasProperty('noC2pa')) implementation 'com.github.contentauth:c2pa-android:0.0.9'
+    implementation 'org.bouncycastle:bcpkix-jdk18on:1.81'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.81'
+}
