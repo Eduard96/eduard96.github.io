@@ -230,10 +230,11 @@ final class Social {
         }
         post.anyBad = bad > 0;
         double K = n <= 0 ? 0.5 : Math.max(0, Math.min(1, (ok - 1.5 * bad - 0.3 * warn) / n * 0.5 + 0.5));
-        boolean signed = Util.readText(new File(dir, "proof.txt")).startsWith("Подписано");
-        double t = 30 * P + 20 * C + 20 * Q + 10 * M + 10 * K + (signed ? 10 : 0);
+        String proof = Util.readText(new File(dir, "proof.txt"));
+        int sign = !proof.startsWith("Подписано") ? 0 : proof.contains("программного") ? 4 : 10;   // ключ вне чипа слабее
+        double t = 30 * P + 20 * C + 20 * Q + 10 * M + 10 * K + sign;
         why.append(String.format(Locale.US, "Параллакс|%d|30\nКартинка = датчики|%d|20\nСлучайные команды|%d|20\nДвижение|%d|10\nПроверки перед записью|%d|10\nПодпись чипа|%d|10",
-                Math.round(30 * P), Math.round(20 * C), Math.round(20 * Q), Math.round(10 * M), Math.round(10 * K), signed ? 10 : 0));
+                Math.round(30 * P), Math.round(20 * C), Math.round(20 * Q), Math.round(10 * M), Math.round(10 * K), sign));
         return (int) Math.round(t);
     }
 

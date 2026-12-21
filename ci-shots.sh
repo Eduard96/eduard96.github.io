@@ -23,11 +23,9 @@ print('MISS',w)
 PY
 t(){ python3 /tmp/tap.py "$1"; }
 adb logcat -c
-g 01_feed "" 7; g 02_interest home:1; g 03_viewer viewer:ararat 5; g 04_analytics analytics:sunset; g 05_community screen:5; g 06_moods screen:4; g 07_near home:2; g 08_search screen:1
-g 09_mood mood:1; g 10_feelsheet feel:book
 adb emu geo fix 44.5155 40.1915
 g 09b_map screen:6 10
-t "Что я чувствую здесь"; sleep 3; s 09c_here; t "Спокойствие"; sleep 4; s 09d_sensed
+t "Что я чувствую здесь"; sleep 3; s 09c_here; t "Грусть"; sleep 5; s 09d_sensed; adb shell input tap 540 1150; sleep 2; s 09e_place; adb shell cat /sdcard/Android/data/$P/files/senses.json
 adb shell settings put secure location_mode 0
 adb shell am force-stop $P; adb shell am start -W -n $P/am.hanis.app.MainActivity; sleep 4
 t "Снять момент"; sleep 6; s 19_noplace
@@ -39,7 +37,7 @@ t "Запись"; sleep 3; s 22_after; sleep 12; s 23_ready
 C=/sdcard/Android/data/$P/files/captures; D=$(adb shell ls -t $C | head -1 | tr -d '\r')
 if [ -n "$D" ]; then
 adb shell ls -la $C/$D; adb shell cat $C/$D/proof.txt; adb shell cat $C/$D/parallax.json; adb shell cat $C/$D/capture.json
-t "Вдохновение"; sleep 2; s 24_picked; t "Опубликовать"; sleep 6; s 25_published
+t "своё чувство"; sleep 2; adb shell input text "Silence"; sleep 2; s 24_keys; adb shell input keyevent 66; sleep 2; s 24_picked; t "Опубликовать"; sleep 6; s 25_published
 adb shell cat $C/$D/post.json
 adb pull $C/$D/video.c2pa.mp4 /tmp/v.mp4; strings -a /tmp/v.mp4 | grep -i -m5 "c2pa\|hanis"
 adb shell "cp -r $C/$D $C/w2; sed -i 's/\"author\":\"[^\"]*\"/\"author\":\"Ани\"/' $C/w2/post.json"
