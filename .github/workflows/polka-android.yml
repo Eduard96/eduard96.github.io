@@ -1,0 +1,50 @@
+name: Polka Android build
+on:
+  push:
+    branches: [main]
+    paths: ['polka-android/**', '.github/workflows/polka-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: polka-android
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Keep the same test signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: polka-debug-key
+      - name: Build APK
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cd polka-android
+          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee ../build.log
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          tail -c 200000 build.log > out/build-log.txt || true
+          echo "${{ steps.build.outcome }} $(date -u +%FT%TZ) ${GITHUB_SHA::7}" > out/status.txt
+          if [ -f polka-android/app/build/outputs/apk/debug/app-debug.apk ]; then cp polka-android/app/build/outputs/apk/debug/app-debug.apk out/polka.apk; fi
+      - uses: softprops/action-gh-release@v2
+        if: always()
+        with:
+          tag_name: polka
+          name: Polka (test build)
+          prerelease: true
+          make_latest: false
+          files: out/*

@@ -1,0 +1,30 @@
+{
+  "name": "w",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@e965/xlsx": "^0.20.3",
+    "@lingo-reader/mobi-parser": "^0.4.7",
+    "buffer": "^6.0.3",
+    "djvu-rs": "^1.0.0",
+    "docx-preview": "^0.4.1",
+    "esbuild": "^0.28.2",
+    "events": "^3.3.0",
+    "foliate-js": "^1.0.1",
+    "jszip": "^3.10.2",
+    "path-browserify": "^1.0.1",
+    "pdfjs-dist": "^4.10.38",
+    "playwright-core": "^1.66.1",
+    "process": "^0.11.10",
+    "stream-browserify": "^3.0.0",
+    "util": "^0.12.5",
+    "word-extractor": "^1.0.4"
+  }
+}
