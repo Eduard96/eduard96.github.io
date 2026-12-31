@@ -66,8 +66,8 @@ const dspace=base=>async(q,s)=>{const a=await j(`${base}/rest/search?query=${enc
 const S=[
 {n:'Internet Archive',h:'archive.org',u:'https://archive.org/',c:'#ffc53d',
  en:'A huge digital archive: books, films, audio, software and saved copies of old web pages.',ru:'Огромный цифровой архив: книги, фильмы, аудио, программы и сохранённые копии старых сайтов.',
- g:q=>`https://archive.org/search?query=${enc(q)}`,
- f:async(q,s)=>{const r=(await j(`https://archive.org/advancedsearch.php?q=${enc('('+clean(q)+') AND mediatype:texts')}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&rows=5&page=1&output=json`,s)).response;
+ g:q=>`https://archive.org/search?query=${enc('('+clean(q)+') AND mediatype:texts')}`,
+ f:async(q,s)=>{const r=(await j(`https://archive.org/advancedsearch.php?q=${enc('(title:('+clean(q)+')^10 OR creator:('+clean(q)+')^5 OR ('+clean(q)+')) AND mediatype:texts')}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&rows=5&page=1&output=json`,s)).response;
  return{n:r.numFound,items:r.docs.map(d=>({t:one(d.title),s:[one(d.creator),d.year],u:'https://archive.org/details/'+enc(d.identifier)}))}}},
 {n:'Open Library',h:'openlibrary.org',u:'https://openlibrary.org/',c:'#2f8fc4',
  en:'An open catalogue aiming at a page for every book; many can be read or borrowed online.',ru:'Открытый каталог с целью дать страницу каждой книге; многие можно читать или взять онлайн.',
