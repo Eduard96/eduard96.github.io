@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open Shelf · Открытая полка</title>
+<meta name="description" content="One search across open libraries, research and design materials. Один поиск по открытым библиотекам, науке, дизайну и материалам.">
+<meta name="theme-color" content="#14304a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef4f6;--card:#fff;--ink:#14263a;--mut:#4d6173;--line:#cddae1;--bar:#14304a;--go:#ffc53d;--link:#0b5c8a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1822;--card:#152532;--ink:#e8f0f4;--mut:#a3b6c4;--line:#2a3f50;--bar:#0a2236;--link:#86cdf5;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Onest,system-ui,sans-serif}
+.w{max-width:860px;margin:auto;padding:0 16px}
+.bar{position:sticky;top:0;z-index:5;background:var(--bar);padding:12px 0}
+form{display:flex;gap:8px}
+input{flex:1;height:52px;padding:0 16px;border:0;border-radius:10px;background:#fff;color:#14263a;font:500 17px Onest,system-ui,sans-serif}
+input::placeholder{color:#5b6d7c}
+button{height:52px;padding:0 20px;border:0;border-radius:10px;background:var(--go);color:#14263a;font:700 16px Onest,system-ui,sans-serif;cursor:pointer}
+:focus-visible{outline:3px solid #ff7a59;outline-offset:2px}
+h1{font-size:clamp(30px,7vw,48px);font-weight:800;line-height:1.08;letter-spacing:-.02em;margin:32px 0 10px;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 26px;max-width:60ch}
+h2{font-size:22px;font-weight:800;margin:28px 0 12px;overflow-wrap:anywhere}
+ul{list-style:none;margin:0;padding:0}
+.shelf>li{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:12px;padding:16px 16px 16px 34px;position:relative;overflow:hidden}
+.shelf>li::before{content:"";position:absolute;left:12px;top:14px;bottom:14px;width:9px;border-radius:3px;background:var(--c)}
+h3{margin:0;font-size:19px;font-weight:700}
+h3 a{color:inherit;text-decoration:none}h3 a:hover{text-decoration:underline}
+.host{color:var(--mut);font-size:14px}
+.d{margin:8px 0 0}.d+.d{color:var(--mut)}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.st{color:var(--mut);font-size:14px;text-align:right}
+.hits{margin:10px 0 4px}
+.hits li{border-top:1px solid var(--line)}
+.hits a{display:block;padding:10px 0;color:var(--link);font-weight:500;text-decoration:none;overflow-wrap:anywhere}
+.hits a:hover b{text-decoration:underline}
+.hits b{font-weight:500}.hits span{display:block;color:var(--mut);font-size:14px;font-weight:400}
+.all{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;padding:0 16px;border:2px solid var(--ink);border-radius:10px;color:var(--ink);font-weight:700;font-size:15px;text-decoration:none}
+.all:hover{background:var(--ink);color:var(--card)}
+footer{color:var(--mut);font-size:14px;padding:18px 0 40px}
+</style>
+</head>
+<body>
+<div class="bar"><form class="w" id="f" role="search">
+<input id="q" name="q" type="search" required maxlength="150" autocomplete="off" enterkeyhint="search" aria-label="Search all sources / Поиск по всем источникам" placeholder="Название, автор, тема / Title, author">
+<button>Найти</button></form></div>
+<main class="w">
+<section id="res" hidden><h2 id="rt" aria-live="polite"></h2><ul class="shelf" id="rl"></ul></section>
+<h1>Открытая полка<br>Open Shelf</h1>
+<p class="sub">Библиотеки, наука, дизайн и материалы в одном поиске.<br>Libraries, research, design and materials in one search.</p>
+<ul class="shelf" id="src"></ul>
+<footer>Результаты приходят прямо из каталогов источников. Results come straight from each source’s catalogue.</footer>
+</main>
+<script>
+const enc=encodeURIComponent, one=v=>Array.isArray(v)?v.slice(0,2).join(', '):(v||'');
+const clean=q=>q.replace(/[+\-!(){}\[\]^"~*?:\\\/&|<>]/g,' ').replace(/\b(AND|OR|NOT)\b/g,s=>s.toLowerCase()).replace(/\s+/g,' ').trim();
+async function j(u,signal){const r=await fetch(u,{signal,headers:{Accept:'application/json'}});if(!r.ok)throw Error(r.status);return r.json()}
+const dspace=base=>async(q,s)=>{const a=await j(`${base}/rest/search?query=${enc(clean(q))}&expand=metadata&limit=5`,s);
+ const m=(i,k)=>(i.metadata||[]).filter(x=>x.key===k).map(x=>x.value);
+ return{more:a.length>=5,n:a.length,items:a.map(i=>({t:i.name||m(i,'dc.title')[0],s:[one([...m(i,'dc.contributor.author'),...m(i,'dc.contributor.editor')]),(m(i,'dc.date.issued')[0]||'').slice(0,4)],u:`${base}/handle/${i.handle}`}))}};
+const S=[
+{n:'Internet Archive',h:'archive.org',u:'https://archive.org/',c:'#ffc53d',
+ en:'A huge digital archive: books, films, audio, software and saved copies of old web pages.',ru:'Огромный цифровой архив: книги, фильмы, аудио, программы и сохранённые копии старых сайтов.',
+ g:q=>`https://archive.org/search?query=${enc(q)}`,
+ f:async(q,s)=>{const r=(await j(`https://archive.org/advancedsearch.php?q=${enc('('+clean(q)+') AND mediatype:texts')}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&rows=5&page=1&output=json`,s)).response;
+ return{n:r.numFound,items:r.docs.map(d=>({t:one(d.title),s:[one(d.creator),d.year],u:'https://archive.org/details/'+enc(d.identifier)}))}}},
+{n:'Open Library',h:'openlibrary.org',u:'https://openlibrary.org/',c:'#2f8fc4',
+ en:'An open catalogue aiming at a page for every book; many can be read or borrowed online.',ru:'Открытый каталог с целью дать страницу каждой книге; многие можно читать или взять онлайн.',
+ g:q=>`https://openlibrary.org/search?q=${enc(q)}`,
+ f:async(q,s)=>{const r=await j(`https://openlibrary.org/search.json?q=${enc(q)}&fields=key,title,author_name,first_publish_year&limit=5`,s);
+ return{n:r.numFound,items:r.docs.map(d=>({t:d.title,s:[one(d.author_name),d.first_publish_year],u:'https://openlibrary.org'+d.key}))}}},
+{n:'DOAB',h:'doabooks.org',u:'https://doabooks.org/',c:'#7fbf5a',
+ en:'Directory of Open Access Books: peer-reviewed academic books, free to read.',ru:'Каталог рецензируемых научных книг в открытом доступе, читать можно бесплатно.',
+ g:q=>`https://directory.doabooks.org/discover?query=${enc(q)}`,f:dspace('https://directory.doabooks.org')},
+{n:'OAPEN Library',h:'oapen.org',u:'https://oapen.org/',c:'#ff7a59',
+ en:'Full texts of open access academic books, mainly in the humanities and social sciences.',ru:'Полные тексты открытых научных книг, в основном гуманитарные и общественные науки.',
+ g:q=>`https://library.oapen.org/discover?query=${enc(q)}`,f:dspace('https://library.oapen.org')},
+{n:'CORE',h:'core.ac.uk',u:'https://core.ac.uk/',c:'#9b7be0',
+ en:'Open access research papers gathered from repositories and journals around the world.',ru:'Научные статьи в открытом доступе, собранные из репозиториев и журналов всего мира.',
+ g:q=>`https://core.ac.uk/search?q=${enc(q)}`},
+{n:'Core77',h:'core77.com',u:'https://www.core77.com/',c:'#e0457b',
+ en:'Industrial design magazine: products, tools, projects, awards and a designers’ forum.',ru:'Журнал о промышленном дизайне: вещи, инструменты, проекты, награды и форум дизайнеров.',
+ g:q=>`https://duckduckgo.com/?q=${enc('site:core77.com '+q)}`,via:' · DuckDuckGo'},
+{n:'MaterialDistrict',h:'materialdistrict.com',u:'https://www.materialdistrict.com/',c:'#29a893',
+ en:'A library of innovative materials for architects and designers, with samples of what they can do.',ru:'Библиотека новых материалов для архитекторов и дизайнеров, с примерами применения.',
+ g:q=>`https://materialdistrict.com/search/?q=${enc(q)}`}];
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const a=(u,x,c)=>{const e=el('a',c,x);e.href=u;e.target='_blank';e.rel='noopener';return e};
+const $=i=>document.getElementById(i);
+for(const s of S){const l=el('li');l.style.setProperty('--c',s.c);const h=el('h3');h.append(a(s.u,s.n));
+ const r=el('p','d',s.ru),e=el('p','d',s.en);e.lang='en';l.append(h,el('div','host',s.h),r,e);$('src').append(l)}
+let ctl;
+function run(q){
+ ctl&&ctl.abort();const my=ctl=new AbortController();
+ $('res').hidden=false;$('rt').textContent='Где искать: '+q;$('rl').replaceChildren();scrollTo(0,0);
+ for(const s of S){
+  const l=el('li');l.style.setProperty('--c',s.c);
+  const top=el('div','top'),h=el('h3'),st=el('span','st',s.f?'Ищу…':'Поиск на сайте'+(s.via||''));
+  h.append(a(s.g(q),s.n));top.append(h,st);
+  const box=el('ul','hits'),go=a(s.g(q),'Открыть результаты','all');
+  l.append(top,box,go);$('rl').append(l);
+  if(!s.f)continue;
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);my.signal.addEventListener('abort',()=>c.abort());
+  s.f(q,c.signal).then(r=>{if(my.signal.aborted)return;
+   st.textContent=r.n?'Найдено: '+r.n.toLocaleString('ru')+(r.more?'+':''):'Пока пусто / 0';
+   for(const i of r.items){const x=el('li'),k=a(i.u,null);k.append(el('b','',i.t||'—'),el('span','',i.s.filter(Boolean).join(' · ')));x.append(k);box.append(x)}
+  }).catch(()=>{if(!my.signal.aborted)st.textContent='Смотри на сайте'}).finally(()=>clearTimeout(t));
+ }}
+$('f').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;history.pushState(null,'','?q='+enc(q));$('q').blur();run(q)});
+function fromUrl(){const q=(new URLSearchParams(location.search).get('q')||'').trim().slice(0,150);$('q').value=q;if(q)run(q);else{ctl&&ctl.abort();$('res').hidden=true}}
+addEventListener('popstate',fromUrl);fromUrl();
+</script>
+</body>
+</html>
