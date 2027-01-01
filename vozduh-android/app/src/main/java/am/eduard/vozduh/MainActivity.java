@@ -49,6 +49,7 @@ public class MainActivity extends Activity implements World.Listener {
         vibrator = getSystemService(Vibrator.class);
         world = new World(this, this);
         world.demo = b == null && getIntent().getBooleanExtra("demo", false) && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        if (world.demo) world.checkPhoto();
         FrameLayout root = new FrameLayout(this);
         surface = new GLSurfaceView(this);
         surface.setPreserveEGLContextOnPause(true);

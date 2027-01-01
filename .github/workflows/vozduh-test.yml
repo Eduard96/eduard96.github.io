@@ -10,6 +10,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { api: [30, 34] }
     env: { EMU: '1' }
     steps:
       - uses: actions/checkout@v4
@@ -30,14 +33,14 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back virtualscene
           script: bash vozduh-android/test/run.sh
-      - run: mkdir -p shots && tar czf shots.tgz shots
+      - run: mkdir -p shots && tar czf shots${{ matrix.api }}.tgz shots
         if: always()
       - uses: softprops/action-gh-release@v2
         if: always()
-        with: { tag_name: vozduh-test, name: Vozduh emulator check, prerelease: true, make_latest: false, files: shots.tgz }
+        with: { tag_name: vozduh-test, name: Vozduh emulator check, prerelease: true, make_latest: false, files: 'shots${{ matrix.api }}.tgz' }

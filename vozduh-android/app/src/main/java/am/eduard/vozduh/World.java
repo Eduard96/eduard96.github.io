@@ -529,7 +529,6 @@ final class World implements GLSurfaceView.Renderer {
         if (demoAt == 0) demoAt = now + 1;
         if (now < demoAt) return;
         if (demoStep == 0) {
-            ai.check(new java.io.File(files, "hand.jpg").getPath());
             int[] c = {0xFFFF6FA5, 0xFF6BE3C1};
             for (int k = 0; k < 2; k++) {
                 color = c[k];
@@ -560,6 +559,8 @@ final class World implements GLSurfaceView.Renderer {
             demoStep = 3; demoAt = now + 9999;
         }
     }
+
+    void checkPhoto() { ai.check(new java.io.File(files, "hand.jpg").getPath()); }
 
     void close() { ai.close(); io.shutdown(); }
 }
