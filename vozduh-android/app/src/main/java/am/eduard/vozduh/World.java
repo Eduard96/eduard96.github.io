@@ -124,6 +124,10 @@ final class World implements GLSurfaceView.Renderer {
     private void tick(Session s, Frame f, float dt) {
         Camera cam = f.getCamera();
         tracking = cam.getTrackingState() == TrackingState.TRACKING;
+        if (!tracking && demo && (fake || (waited += dt) > 30)) {
+            if (!fake) Log.i("Vozduh", "DEMO without tracking: " + cam.getTrackingFailureReason());
+            fake = tracking = true;
+        } else if (fake && tracking) fake = false;
         guide();
         if (!tracking) { if (live != null) finish(); release(); return; }
         cam.getViewMatrix(view, 0);
@@ -145,7 +149,8 @@ final class World implements GLSurfaceView.Renderer {
         paint(s);
     }
 
-    private float lastSaveAt;
+    private float lastSaveAt, waited;
+    private boolean fake;
 
     // ---------- the room ----------
     private void followRoom(Session s) {

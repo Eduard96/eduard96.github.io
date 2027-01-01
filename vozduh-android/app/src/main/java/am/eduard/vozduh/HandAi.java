@@ -40,7 +40,7 @@ final class HandAi {
                     .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
                     .setRunningMode(RunningMode.VIDEO).setNumHands(1)
                     .setMinHandDetectionConfidence(0.5f).setMinHandPresenceConfidence(0.5f).setMinTrackingConfidence(0.5f).build());
-            } catch (Throwable e) { error = String.valueOf(e.getMessage()); }
+            } catch (Throwable e) { error = e.getClass().getSimpleName() + " " + e.getMessage(); android.util.Log.e("Vozduh", "hand model", e); }
             busy = false;
         });
     }
