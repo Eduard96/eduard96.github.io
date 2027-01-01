@@ -78,7 +78,7 @@ final class World implements GLSurfaceView.Renderer {
 
     World(Context c, Listener l) {
         ui = l;
-        files = c.getExternalFilesDir(null);
+        files = c.getFilesDir();
         room = new Room(c.getFilesDir());
         ai = new HandAi(c);
         for (int i = 0; i < 63; i++) smooth[i] = i % 3 == 2 ? new HandMath.Smooth(0.9f, 7f) : new HandMath.Smooth(1.8f, 14f);

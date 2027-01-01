@@ -21,7 +21,7 @@ adb logcat -d -s Vozduh > shots/demo.txt
 adb uninstall $A; adb logcat -c; adb install -g arm.apk
 adb shell am start -W -n $A/.MainActivity; sleep 6; adb shell am force-stop $A
 adb push hand.jpg /data/local/tmp/hand.jpg; adb shell chmod 644 /data/local/tmp/hand.jpg
-adb shell "run-as $A sh -c 'cat /data/local/tmp/hand.jpg > /sdcard/Android/data/$A/files/hand.jpg'"; adb shell ls -la /sdcard/Android/data/$A/files > shots/ls.txt
+adb shell run-as $A cp /data/local/tmp/hand.jpg files/hand.jpg > shots/ls.txt 2>&1; adb shell run-as $A ls -la files >> shots/ls.txt 2>&1
 adb shell am start -W -n $A/.MainActivity --ez demo true; sleep 30
 adb logcat -d | grep -E 'Vozduh|AndroidRuntime|DEBUG|tflite' | tail -120 > shots/arm.txt
 exit 0
