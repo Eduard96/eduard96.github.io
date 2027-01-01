@@ -444,7 +444,7 @@ final class World implements GLSurfaceView.Renderer {
     private void guide() {
         if (!tracking) say("Медленно поводи телефоном: запоминаю комнату");
         else if (room.state == Room.State.LEARN) say("Держи камеру на метке…");
-        else if (ai.error != null && ai.latest == null) say("Рисуй пальцем по экрану. ИИ руки пока молчит: " + ai.error);
+        else if (ai.error != null && ai.latest == null) say("Рисуй пальцем по экрану. Зрение руки пока не запустилось");
         else if (drawing) say(hand == null ? "Сведи большой и указательный пальцы перед камерой и рисуй. Или веди пальцем по экрану" : pinch ? "Рисую. Разведи пальцы, чтобы закончить" : "Вижу руку. Сведи два пальца, чтобы рисовать");
         else say(all.isEmpty() ? "Сначала нарисуй что-нибудь" : held != null ? "Держишь. Разведи пальцы, чтобы отпустить" : "Толкни рисунок рукой или возьми его двумя пальцами. Можно ткнуть и по экрану");
     }

@@ -99,7 +99,7 @@ final class HandAi {
         worker.execute(() -> {
             try {
                 Bitmap b = android.graphics.BitmapFactory.decodeFile(file);
-                if (b == null) return;
+                if (b == null) { android.util.Log.i("Vozduh", "DEMO photo unreadable " + new java.io.File(file).exists()); return; }
                 float w = b.getWidth(), h = b.getHeight();
                 Hand x = find(b, w, h, new float[]{w * 0.9f, w * 0.9f}, new float[]{w / 2, h / 2}, V.v(0, 0, 0), new float[]{0, 0, 0, 1}, 0, System.nanoTime());
                 android.util.Log.i("Vozduh", "DEMO photo " + (x == null ? "none" : "wrist " + java.util.Arrays.toString(x.world[0]) + " pinch " + x.pinch));
