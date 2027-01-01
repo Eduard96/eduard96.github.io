@@ -27,7 +27,7 @@ jobs:
           curl -fsSL -o hand.jpg https://storage.googleapis.com/mediapipe-tasks/hand_landmarker/woman_hands.jpg
           gh release view -R google-ar/arcore-android-sdk --json tagName,assets -q '.tagName, .assets[].name'
           gh release download -R google-ar/arcore-android-sdk -p '*emulator*.apk' -D arx && mv arx/*.apk ar.apk; ls -la ar.apk
-          cd vozduh-android && gradle assembleDebug --no-daemon --console=plain
+          cd vozduh-android && env -u EMU gradle assembleDebug --no-daemon --console=plain && cp app/build/outputs/apk/debug/app-debug.apk ../arm.apk && gradle assembleDebug --no-daemon --console=plain
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm

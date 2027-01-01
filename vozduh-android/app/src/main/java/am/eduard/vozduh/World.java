@@ -136,6 +136,7 @@ final class World implements GLSurfaceView.Renderer {
         Pose dp = cam.getDisplayOrientedPose();
         eye = dp.getTranslation();
         eyeQ = dp.getRotationQuaternion();
+        if (root == null && !all.isEmpty() && !fake) try { setRoot(s, new Pose(all.get(0).p, new float[]{0, 0, 0, 1})); } catch (Exception e) { root = null; }
         followRoom(s);
         if (hasDepth) try (Image d = f.acquireDepthImage16Bits()) { g.depth(d); } catch (Exception ignored) { }
         LightEstimate le = f.getLightEstimate();
@@ -262,7 +263,6 @@ final class World implements GLSurfaceView.Renderer {
         d.strokes.add(s);
         d.recentre();
         d.finished = t;
-        if (root == null && session != null) setRoot(session, new Pose(d.p, new float[]{0, 0, 0, 1}));
         dirty = true;
     }
 
@@ -527,6 +527,7 @@ final class World implements GLSurfaceView.Renderer {
     }
 
     // ---------- self-check on an emulator, debug builds only ----------
+    private float[] touchFrom;
     private int demoStep;
     private float demoAt;
 
@@ -561,7 +562,30 @@ final class World implements GLSurfaceView.Renderer {
             demoStep = 2; demoAt = now + 6;
         } else if (demoStep == 2) {
             Log.i("Vozduh", "DEMO after push moved=" + V.dist(all.get(0).p, all.get(1).p) + " ms=" + ai.millis + " hand=" + (hand != null));
-            demoStep = 3; demoAt = now + 9999;
+            try {
+                Pose m = new Pose(new float[]{0.4f, -0.2f, 1}, V.fromRotvec(V.v(0.2f, 1, 0)));
+                room.write(room.pack(all, m), null);
+                List<Drawing> back = room.load(m);
+                float[] u = all.get(0).toWorld(all.get(0).strokes.get(0).pts.get(5)), v = back.get(0).toWorld(back.get(0).strokes.get(0).pts.get(5));
+                Log.i("Vozduh", "DEMO saved and loaded " + back.size() + " error m=" + V.dist(u, v));
+            } catch (Exception e) { Log.e("Vozduh", "DEMO room", e); }
+            drawing = false;
+            touchFrom = all.get(0).p.clone();
+            demoStep = 3; demoAt = now + 1;
+        } else if (demoStep < 33) {
+            // a made-up hand sweeps through the drawing from right to left
+            HandAi.Hand n = new HandAi.Hand();
+            n.world = new float[21][];
+            n.eye = eye;
+            n.pinch = 0.08f;
+            float x = 0.22f - 0.02f * (demoStep - 3);
+            for (int i = 0; i < 21; i++) n.world[i] = V.add(touchFrom, V.rot(eyeQ, V.v(x + (i % 4) * 0.01f, (i / 4) * 0.015f - 0.03f, 0.02f)));
+            useHand(n, 0.05f);
+            if (demoStep++ == 32) { Log.i("Vozduh", "DEMO hand sweep moved the drawing by " + V.dist(touchFrom, all.get(0).p)); joints = null; }
+            demoAt = now + 0.05f;
+        } else if (demoStep == 33) {
+            Log.i("Vozduh", "DEMO finally " + V.dist(touchFrom, all.get(0).p));
+            demoStep++; demoAt = now + 9999;
         }
     }
 
