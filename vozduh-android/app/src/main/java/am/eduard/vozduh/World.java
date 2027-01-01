@@ -74,8 +74,11 @@ final class World implements GLSurfaceView.Renderer {
     private float screenX, screenY, screenDepth;
     private boolean screenDown;
 
+    private final java.io.File files;
+
     World(Context c, Listener l) {
         ui = l;
+        files = c.getExternalFilesDir(null);
         room = new Room(c.getFilesDir());
         ai = new HandAi(c);
         for (int i = 0; i < 63; i++) smooth[i] = i % 3 == 2 ? new HandMath.Smooth(0.9f, 7f) : new HandMath.Smooth(1.8f, 14f);
@@ -526,6 +529,7 @@ final class World implements GLSurfaceView.Renderer {
         if (demoAt == 0) demoAt = now + 1;
         if (now < demoAt) return;
         if (demoStep == 0) {
+            ai.check(new java.io.File(files, "hand.jpg").getPath());
             int[] c = {0xFFFF6FA5, 0xFF6BE3C1};
             for (int k = 0; k < 2; k++) {
                 color = c[k];

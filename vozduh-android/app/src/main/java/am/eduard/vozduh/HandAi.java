@@ -94,6 +94,19 @@ final class HandAi {
         return o;
     }
 
+    /** Debug check of the network on a still photo. */
+    void check(String file) {
+        worker.execute(() -> {
+            try {
+                Bitmap b = android.graphics.BitmapFactory.decodeFile(file);
+                if (b == null) return;
+                float w = b.getWidth(), h = b.getHeight();
+                Hand x = find(b, w, h, new float[]{w * 0.9f, w * 0.9f}, new float[]{w / 2, h / 2}, V.v(0, 0, 0), new float[]{0, 0, 0, 1}, 0, System.nanoTime());
+                android.util.Log.i("Vozduh", "DEMO photo " + (x == null ? "none" : "wrist " + java.util.Arrays.toString(x.world[0]) + " pinch " + x.pinch));
+            } catch (Throwable e) { android.util.Log.e("Vozduh", "DEMO photo", e); }
+        });
+    }
+
     Bitmap upright(Image img, int rotation) {
         int w = img.getWidth(), h = img.getHeight(), W = rotation % 180 == 0 ? w : h, H = rotation % 180 == 0 ? h : w;
         if (rgb == null || rgb.length != w * h) rgb = new int[w * h];
