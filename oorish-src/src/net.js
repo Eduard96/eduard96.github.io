@@ -27,7 +27,7 @@ const sign = (kind, content, tags, at) => finalizeEvent({ kind, content, tags, c
 
 export function start() {
   pool = new SimplePool({ enablePing: true, enableReconnect: true })
-  listen(); join(); setInterval(flush, 25000); setTimeout(flush, 1500)
+  listen(); join(); setInterval(() => { if (!document.hidden && ![...pool.listConnectionStatus().values()].some(Boolean)) listen(); flush() }, 20000); setTimeout(flush, 1500)
   addEventListener('online', () => { listen(); flush() })
   let hid = 0
   document.addEventListener('visibilitychange', () => {

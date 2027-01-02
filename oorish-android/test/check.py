@@ -31,4 +31,4 @@ try:
     say('after back', js('location.hash')); js("location.hash='#/me'"); time.sleep(1); shot('4-me')
     adb('shell', 'cmd', 'uimode', 'night', 'yes'); time.sleep(6); shot('5-night')
 except Exception: say(traceback.format_exc())
-open('shots/logcat.txt', 'wb').write(adb('logcat', '-d', '-t', '1500').stdout)
+open('shots/logcat.txt', 'wb').write(adb('logcat', '-d', '-s', 'chromium', 'AndroidRuntime', 'cr_').stdout)

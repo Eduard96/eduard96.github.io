@@ -67,7 +67,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+        web.evaluateJavascript("!!(window.__oorishBack && __oorishBack())", r -> {
+            if (!"true".equals(r)) finish();
+        });
     }
 
     @Override

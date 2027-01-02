@@ -1,3 +1,4 @@
+import './old.js'
 import * as S from './store.js'
 import * as N from './net.js'
 import { t, lang, setLang, LANGS } from './i18n.js'
@@ -254,6 +255,8 @@ addEventListener('scroll', () => { look(innerWidth / 2 + Math.sin(scrollY / 90) 
   for (const k in drafts) if (!drafts[k].title && drafts[k].bl.every(b => !b.s && !b.h)) delete drafts[k]
   setLang(await S.kv.get('lang') || (navigator.languages || [navigator.language]).map(l => l.slice(0, 2)).find(l => LANGS[l]) || 'en')
   route(); S.onChange(draw); N.onNet(() => { refreshNet(); if (parse()[0] === 'a') draw() }); N.start()
+  // системная кнопка «Назад» в Android: сначала закрыть лист, потом шаг назад, потом выход
+  window.__oorishBack = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true } if (trail.length > 1) { history.back(); return true } if (parse()[0]) { go('#/'); return true } return false }
   window.__oorish = { peers: () => N.peers, arts: () => S.arts.size, relays: () => N.status() }
   if ('serviceWorker' in navigator && !window.OorishApp && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {})
 })()

@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'am.oorish.app'
     compileSdk 34
-    defaultConfig { applicationId 'am.oorish.app'; minSdk 28; targetSdk 34; versionCode 1; versionName '1.0' }
+    defaultConfig { applicationId 'am.oorish.app'; minSdk 28; targetSdk 34; versionCode 2; versionName '1.1' }
     // общий тестовый ключ: новая сборка ставится поверх старой; для магазина нужен свой закрытый ключ
     signingConfigs { debug { storeFile file('test.keystore'); storePassword 'android'; keyAlias 'test'; keyPassword 'android' } }
     // то же ядро, что и у PWA

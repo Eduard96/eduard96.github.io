@@ -9,6 +9,7 @@ for i in range(260): x=(i*397)%2400;y=(i*211)%1600; d.line((x,y,x-16,y+90),fill=
 d.ellipse((900,1100,1700,1400),fill=(230,190,170)); im.save('/tmp/rain.jpg',quality=92)
 async def ctx(b,lang,dark=False):
     c=await b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,is_mobile=True,has_touch=True,locale=lang,color_scheme='dark' if dark else 'light',service_workers='block',bypass_csp=True)
+    if dark: await c.add_init_script('delete Promise.withResolvers;delete AbortSignal.any;for(const k of ["difference","intersection","union"])delete Set.prototype[k]')  # движок постарше
     p=await c.new_page(); p.errs=[]; p.on('pageerror',lambda e:p.errs.append(str(e))); p.on('console',lambda m:p.errs.append(m.text) if m.type in('error','warning') else None)
     await p.goto('http://localhost:8080/'); await p.wait_for_selector('.hero')
     await p.evaluate("""()=>new Promise(r=>{const q=indexedDB.open('oorish',1);q.onsuccess=()=>{const t=q.result.transaction('kv','readwrite');t.objectStore('kv').put(['ws://localhost:7777'],'relays');t.oncomplete=r}})""")
