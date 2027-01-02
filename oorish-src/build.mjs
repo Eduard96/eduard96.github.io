@@ -1,0 +1,11 @@
+import { build } from 'esbuild'; import fs from 'fs'; import { createHash } from 'crypto'
+const out = '../oorish'; fs.mkdirSync(out, { recursive: true })
+for (const f of fs.readdirSync(out)) if (f.endsWith('.woff2')) fs.unlinkSync(out + '/' + f)
+await build({ entryPoints: { app: 'src/app.js' }, bundle: true, minify: true, format: 'esm', target: ['es2022', 'safari16'], outdir: out, legalComments: 'none' })
+await build({ entryPoints: { app: 'src/style.css' }, bundle: true, minify: true, outdir: out, loader: { '.woff2': 'file' }, assetNames: '[name]' , target: ['safari16'] })
+fs.copyFileSync('src/index.html', out + '/index.html')
+const fonts = fs.readdirSync(out).filter(f => f.endsWith('.woff2'))
+const v = createHash('sha256').update(fs.readFileSync(out + '/app.js')).update(fs.readFileSync(out + '/app.css')).update(fs.readFileSync(out + '/index.html')).digest('hex').slice(0, 10)
+fs.writeFileSync(out + '/sw.js', fs.readFileSync('src/sw.js', 'utf8').replace('__V__', v).replace('__FONTS__', fonts.map(f => `'${f}'`).join(', ')))
+fs.writeFileSync(out + '/manifest.webmanifest', JSON.stringify({ id: '/oorish/', name: 'oorish', short_name: 'oorish', description: 'Same world. Different perspectives.', start_url: './', scope: './', display: 'standalone', background_color: '#FBF5EF', theme_color: '#FBF5EF', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-mask.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }, null, 1))
+console.log(v, fs.readdirSync(out).map(f => f + ' ' + (fs.statSync(out + '/' + f).size >> 10) + 'K').join(', '))

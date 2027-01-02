@@ -1,0 +1,64 @@
+name: oorish Android build
+on:
+  push:
+    branches: [main]
+    paths: ['oorish-android/**', 'oorish/**', '.github/workflows/oorish-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: oorish-android
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Build APK
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cd oorish-android
+          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee ../build.log
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          tail -c 200000 build.log > out/build-log.txt || true
+          echo "${{ steps.build.outcome }} $(date -u +%FT%TZ) ${GITHUB_SHA::7}" > out/status.txt
+          if [ -f oorish-android/app/build/outputs/apk/debug/app-debug.apk ]; then cp oorish-android/app/build/outputs/apk/debug/app-debug.apk out/oorish.apk; fi
+      - uses: softprops/action-gh-release@v2
+        if: always()
+        with:
+          tag_name: oorish
+          name: oorish (test build)
+          prerelease: true
+          make_latest: false
+          files: out/*
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install --break-system-packages playwright websocket-client || pip install playwright websocket-client
+      - uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 oorish-android/test/check.py
+      - run: mkdir -p shots && tar czf shots.tgz shots
+        if: always()
+      - uses: softprops/action-gh-release@v2
+        if: always()
+        with: { tag_name: oorish-test, name: oorish emulator check, prerelease: true, make_latest: false, files: shots.tgz }
